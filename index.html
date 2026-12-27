@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f7cff">
+<meta name="application-name" content="Mi organizador">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Organizador">
+<title>Mi organizador</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+:root{--bg:#f4f6fb;--card:#ffffff;--texto:#1c2233;--texto2:#5b6478;--borde:#e2e6ef;--acento:#4f7cff;--acento-txt:#ffffff;--peligro:#e5484d;--ok:#22a06b;--aviso:#f5a524;--sombra:0 1px 3px rgba(20,30,60,.08);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1320;--card:#171d2e;--texto:#e8ecf6;--texto2:#9aa4bd;--borde:#27304a;--acento:#6d93ff;--sombra:none}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--borde);background:var(--card);border-radius:10px;padding:8px 12px}
+button:disabled{opacity:.5;cursor:default}
+button.primario{background:var(--acento);color:var(--acento-txt);border-color:var(--acento)}
+button.peligro{color:var(--peligro)}
+button.chico{padding:4px 9px;font-size:13px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--borde);border-radius:10px;background:var(--card)}
+input[type=radio],input[type=checkbox]{width:auto}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
+.opcion{display:flex;align-items:center;gap:8px;color:var(--texto);margin:10px 0}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.entre{justify-content:space-between}
+.grow{flex:1}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border:1px solid var(--borde);border-radius:14px;box-shadow:var(--sombra);padding:14px;margin-bottom:14px}
+.card h3{margin:0 0 6px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+.sidebar{border-right:1px solid var(--borde);padding:18px 12px;position:sticky;top:0;height:100vh}
+.marca{font-weight:700;font-size:18px;padding:4px 10px 16px}
+.nav-lat{display:flex;flex-direction:column;gap:4px}
+.nav-btn{text-align:left;border:none;background:transparent;padding:10px 12px;border-radius:10px;font-weight:500}
+.nav-btn.activo{background:var(--acento);color:var(--acento-txt)}
+.contenido{padding:18px 22px 40px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 10px;flex-wrap:wrap}
+.top h1{font-size:22px;margin:0}
+.captura{margin-bottom:12px}
+.captura input{flex:1}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border-radius:999px;padding:6px 12px;font-size:14px}
+.chip.activo{background:var(--texto);color:var(--bg);border-color:var(--texto)}
+.lista{padding:0;overflow:hidden}
+.item{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--borde);cursor:pointer}
+.item:last-child{border-bottom:none}
+.item:hover{background:rgba(127,127,127,.06)}
+.check{width:26px;height:26px;border-radius:50%;padding:0;flex:0 0 auto;display:grid;place-items:center;font-size:14px}
+.check.hecho{background:var(--ok);color:#fff;border-color:var(--ok)}
+.cuerpo{flex:1;min-width:0}
+.titulo{font-weight:600;word-break:break-word}
+.tachado{text-decoration:line-through;color:var(--texto2)}
+.meta{display:flex;gap:4px 10px;flex-wrap:wrap;color:var(--texto2);font-size:13px;margin-top:4px}
+.pill{border:1px solid var(--borde);border-radius:999px;padding:0 8px;font-size:12px}
+.p-alta{color:var(--peligro);border-color:var(--peligro)}
+.p-baja{color:var(--ok);border-color:var(--ok)}
+.rojo{color:var(--peligro)}
+.calbadge{color:var(--acento)}
+.vacio{padding:28px;text-align:center;color:var(--texto2)}
+.ayuda{color:var(--texto2);font-size:13px}
+.progreso{height:8px;background:var(--borde);border-radius:99px;overflow:hidden;margin:8px 0}
+.progreso div{height:100%}
+.grid-proy{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.proyecto{cursor:pointer;margin:0}
+.proyecto:hover{border-color:var(--acento)}
+.notas-p{color:var(--texto2);font-size:13px;white-space:pre-wrap;margin-top:6px}
+.grid-postit{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.postit{border-radius:8px;padding:12px;color:#1f2330;min-height:160px;display:flex;flex-direction:column;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.postit .chico{background:rgba(255,255,255,.65);border-color:transparent;color:#1f2330}
+.pin{font-size:12px;font-weight:600}
+.ptexto{white-space:pre-wrap;word-break:break-word;flex:1}
+.pacc{display:flex;gap:4px;flex-wrap:wrap}
+.colores,.colores-mini{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.swatch{display:inline-block;position:relative;margin:0;cursor:pointer}
+.swatch input{position:absolute;opacity:0;width:1px;height:1px}
+.swatch span{display:block;width:28px;height:28px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.swatch input:checked + span{border-color:var(--texto)}
+.dot{width:18px;height:18px;border-radius:50%;padding:0;border:1px solid rgba(0,0,0,.2)}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--aviso);background:rgba(245,165,36,.15);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.previa{margin-bottom:12px;border-top:1px dashed var(--borde);padding-top:6px}
+.bloque-cal{border:1px dashed var(--borde);border-radius:12px;padding:10px 12px;margin-top:12px}
+.acciones{margin-top:16px}
+.lista-mini .fila-mini{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde)}
+.lista-mini .fila-mini span{flex:1;min-width:0;word-break:break-word}
+.barra-inferior{display:none}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal.oculto{display:none}
+.modal-caja{background:var(--card);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
+.modal-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.modal-cab h2{font-size:18px;margin:0}
+.modal-cab button{border:none;font-size:22px;line-height:1;padding:2px 8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--texto);color:var(--bg);padding:10px 14px;border-radius:10px;transition:.25s;z-index:60;max-width:92vw;text-align:center}
+#toast.visible{opacity:1;transform:translate(-50%,0)}
+@media (max-width:899px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .contenido{padding:12px 12px 96px}
+  .barra-inferior{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--borde);padding-bottom:env(safe-area-inset-bottom);z-index:40}
+  .tab{flex:1;border:none;border-radius:0;background:none;padding:12px 4px;font-size:13px;color:var(--texto2)}
+  .tab.activo{color:var(--acento);font-weight:600}
+  #toast{bottom:88px}
+}
+@media (min-width:900px){
+  .modal{align-items:center}
+  .modal-caja{border-radius:18px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="marca">Mi organizador</div>
+    <nav id="navLateral" class="nav-lat"></nav>
+  </aside>
+  <div class="contenido">
+    <section class="card captura">
+      <form id="formCaptura" class="fila">
+        <input id="inputCaptura" type="text" autocomplete="off" placeholder="Ej: mañana 16:30 llamar al taller #auto" aria-label="Carga rápida">
+        <button class="primario" type="submit">Analizar</button>
+      </form>
+      <div id="previa"></div>
+    </section>
+    <header class="top">
+      <h1 id="tituloVista"></h1>
+      <span id="estadoSync" class="ayuda"></span>
+    </header>
+    <div id="bannerSesion"></div>
+    <main id="vista"></main>
+  </div>
+</div>
+<nav id="navInferior" class="barra-inferior"></nav>
+<div id="modal" class="modal oculto">
+  <div class="modal-caja">
+    <div class="modal-cab">
+      <h2 id="modalTitulo"></h2>
+      <button type="button" data-accion="cerrarModal" aria-label="Cerrar">×</button>
+    </div>
+    <div id="modalCuerpo"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ===================== Constantes ===================== */
+const SCHEMA = 1;
+const CLAVE_DATOS = 'mi-organizador-datos';
+const CLAVE_AJUSTES = 'mi-organizador-ajustes';
+const NOMBRE_ARCHIVO = 'mi-organizador-datos.json';
+const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events';
+const URL_DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const URL_SUBIDA = 'https://www.googleapis.com/upload/drive/v3/files';
+const URL_EVENTOS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const MIN_EVENTO = 30;
+const ZONA_DEFECTO = 'America/Argentina/Cordoba';
+const ZONA = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ZONA_DEFECTO; } catch (e) { return ZONA_DEFECTO; } })();
+const COLORES_POSTIT = { amarillo: '#fff3a3', verde: '#c9f3c4', celeste: '#bfe6fb', rosa: '#ffc6dc', gris: '#dfe2e6' };
+const COLORES_PROYECTO = ['#4f7cff', '#22a06b', '#e5484d', '#f5a524', '#8e4ec6', '#0ea5a4', '#64748b'];
+const PRIORIDADES = { alta: 'Alta', media: 'Media', baja: 'Baja' };
+const ESTADOS_PROY = { activo: 'Activo', pausado: 'Pausado', terminado: 'Terminado' };
+const ORDEN_ESTADO = { activo: 0, pausado: 1, terminado: 2 };
+const RANGO_PRIO = { alta: 0, media: 1, baja: 2 };
+const SECCIONES = [['tareas', 'Tareas'], ['proyectos', 'Proyectos'], ['postits', 'Post-its'], ['ajustes', 'Ajustes']];
+const FILTROS = [['hoy', 'Hoy'], ['proximas', 'Próximas'], ['sin', 'Sin fecha'], ['completadas', 'Completadas']];
+const NOMBRE_COLOR = { amarillo: 'Amarillo', verde: 'Verde', celeste: 'Celeste', rosa: 'Rosa', gris: 'Gris' };
+
+const esClave = (mapa, k) => Object.prototype.hasOwnProperty.call(mapa, k);
+const opciones = (mapa, sel) => Object.entries(mapa).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+const colorRadios = (sel, nombre) => Object.entries(COLORES_POSTIT).map(([k, v]) => `<label class="swatch" title="${NOMBRE_COLOR[k]}"><input type="radio" name="${nombre}" value="${k}" ${k === sel ? 'checked' : ''}><span style="background:${v}"></span></label>`).join('');
+const parseTags = s => [...new Set(String(s || '').split(/[\s,#]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+
+/* ===================== Utilidades ===================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+const ahoraIso = () => new Date().toISOString();
+const fechaCorta = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const fechaHoraTxt = iso => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+let timerToast = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('visible');
+  clearTimeout(timerToast);
+  timerToast = setTimeout(() => el.classList.remove('visible'), 3800);
+}
+
+/* ===================== Fechas y parser de carga rápida ===================== */
+/* PARSER-START */
+const DIAS_SEMANA = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+const MESES = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+const pad = n => String(n).padStart(2, '0');
+const isoFecha = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hoyIso = () => isoFecha(new Date());
+function sumarDias(iso, n) { const [y, m, d] = iso.split('-').map(Number); return isoFecha(new Date(y, m - 1, d + n)); }
+function fechaValida(y, m, d) {
+  const dt = new Date(y, m - 1, d);
+  return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? isoFecha(dt) : null;
+}
+function sinAcentos(s) { return String(s).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); }
+function resolverFecha(d, mo, y, ref, hoy) {
+  const anio = y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : ref.getFullYear();
+  let iso = fechaValida(anio, Number(mo), Number(d));
+  if (!iso) return null;
+  if (!y && iso < hoy) iso = fechaValida(anio + 1, Number(mo), Number(d)) || iso;
+  return iso;
+}
+function parsearCaptura(original, ref = new Date()) {
+  let txt = String(original || '');
+  const hoy = isoFecha(ref);
+  const tags = [];
+  txt = txt.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (m, pre, tag) => { tags.push(tag.toLowerCase()); return pre + ' '; });
+
+  // Ejecuta una extracción: quita de `txt` las coincidencias y devuelve la primera válida.
+  const extraer = (re, resolver) => {
+    let res = null;
+    txt = txt.replace(re, (...args) => {
+      if (res) return args[0];
+      const r = resolver(...args);
+      if (!r) return args[0];
+      res = r;
+      return ' ';
+    });
+    return res;
+  };
+
+  // Fechas explícitas (tienen prioridad sobre las relativas)
+  const explicitas = [
+    extraer(/(?<![\p{L}\p{N}])(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+de\s+(\d{4}))?(?![\p{L}\p{N}])/giu,
+      (m, d, mes, y) => resolverFecha(d, MESES[sinAcentos(mes)], y, ref, hoy)),
+    extraer(/(?<![\d/.:-])(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?(?![\d:])/g,
+      (m, d, mo, y) => resolverFecha(d, mo, y, ref, hoy))
+  ];
+  // Fechas relativas
+  const relativas = [
+    extraer(/(?<![\p{L}\p{N}])pasado\s+ma[ñn]ana(?![\p{L}\p{N}])/giu, () => sumarDias(hoy, 2)),
+    extraer(/(?<![\p{L}\p{N}])(?<!\bla\s+)ma[ñn]ana(?![\p{L}\p{N}])/giu, () => sumarDias(hoy, 1)),
+    extraer(/(?<![\p{L}\p{N}])hoy(?![\p{L}\p{N}])/giu, () => hoy),
+    extraer(/(?<![\p{L}\p{N}])((?:el\s+|este\s+|pr[oó]ximo\s+|prox\.?\s+)?)(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?![\p{L}\p{N}])/giu,
+      (m, prefijo, dia) => {
+        let diff = (DIAS_SEMANA[sinAcentos(dia)] - ref.getDay() + 7) % 7;
+        if (diff === 0 && /pr[oó]ximo|prox/i.test(prefijo)) diff = 7;
+        return sumarDias(hoy, diff);
+      })
+  ];
+  let fecha = [...explicitas, ...relativas].find(Boolean) || null;
+
+  // Horas
+  const horaValida = (h, mi) => (h <= 23 && mi <= 59) ? `${pad(h)}:${pad(mi)}` : null;
+  const horas = [
+    extraer(/(?<![\p{L}\p{N}:.])(\d{1,2})[:.](\d{2})(?:\s*(?:horas|hrs|hs|h)(?![\p{L}]))?(?![\d:])/giu, (m, h, mi) => horaValida(+h, +mi)),
+    extraer(/(?<![\p{L}\p{N}:.])(\d{1,2})\s*(?:horas|hrs|hs|h)(?![\p{L}\p{N}])/giu, (m, h) => horaValida(+h, 0)),
+    extraer(/(?<![\p{L}\p{N}])a\s+las?\s+(\d{1,2})(?![\d:./])/giu, (m, h) => horaValida(+h, 0))
+  ];
+  let hora = horas.find(Boolean) || null;
+  // Hora suelta (ej. "viernes 9 reunión") solo si hay una fecha, para no confundir cantidades
+  if (!hora && fecha) hora = extraer(/(?<![\p{L}\p{N}:./-])(\d{1,2})(?![\p{L}\p{N}:./-])/gu, (m, h) => horaValida(+h, 0));
+
+  if (!fecha && hora) fecha = hoy;
+  let titulo = txt.replace(/\s+/g, ' ').replace(/^[\s\-–—,.:;]+|[\s\-–—,.:;]+$/g, '').trim();
+  if (titulo) titulo = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+  return { titulo, fecha: fecha || null, hora: hora || null, tags: [...new Set(tags)] };
+}
+/* PARSER-END */
+
+/* ===================== Estado ===================== */
+let datos = null;
+let ajustes = null;
+let vista = 'tareas';
+let filtro = 'hoy';
+let busquedaPostit = '';
+let modalActual = null;
+let tokenClient = null;
+let accessToken = null;
+let tokenVence = 0;
+let sincronizando = false;
+let syncPendiente = false;
+let timerSync = null;
+class ErrorSesion extends Error {}
+
+/* ===================== Almacenamiento local ===================== */
+const validItem = x => x && typeof x === 'object' && /^[\w.-]{1,100}$/.test(String(x.id)) && typeof x.updatedAt === 'string';
+const colorValido = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) ? c : COLORES_PROYECTO[0];
+
+function datosVacios() { return { version: SCHEMA, updatedAt: ahoraIso(), tasks: [], projects: [], notes: [] }; }
+
+function normalizarDatos(o) {
+  const base = datosVacios();
+  if (!o || typeof o !== 'object') return base;
+  const lista = x => (Array.isArray(x) ? x.filter(validItem) : []);
+  base.tasks = lista(o.tasks).map(t => ({
+    ...t,
+    title: String(t.title || ''),
+    notes: String(t.notes || ''),
+    due: /^\d{4}-\d{2}-\d{2}$/.test(t.due) ? t.due : null,
+    time: /^\d{2}:\d{2}$/.test(t.time) ? t.time : null,
+    priority: esClave(PRIORIDADES, t.priority) ? t.priority : 'media',
+    projectId: typeof t.projectId === 'string' ? t.projectId : null,
+    tags: Array.isArray(t.tags) ? t.tags.map(String) : [],
+    completed: !!t.completed,
+    deleted: !!t.deleted,
+    calendarWanted: !!t.calendarWanted,
+    googleEventId: typeof t.googleEventId === 'string' ? t.googleEventId : null
+  }));
+  base.projects = lista(o.projects).map(p => ({
+    ...p,
+    name: String(p.name || '').slice(0, 200),
+    notes: String(p.notes || ''),
+    color: colorValido(p.color),
+    status: esClave(ESTADOS_PROY, p.status) ? p.status : 'activo',
+    deleted: !!p.deleted
+  }));
+  base.notes = lista(o.notes).map(n => ({
+    ...n,
+    text: String(n.text || ''),
+    color: esClave(COLORES_POSTIT, n.color) ? n.color : 'amarillo',
+    pinned: !!n.pinned,
+    deleted: !!n.deleted
+  }));
+  if (typeof o.updatedAt === 'string') base.updatedAt = o.updatedAt;
+  return base;
+}
+
+function cargarDatos() {
+  try { return normalizarDatos(JSON.parse(localStorage.getItem(CLAVE_DATOS))); }
+  catch (e) { return datosVacios(); }
+}
+function guardarDatos() {
+  datos.updatedAt = ahoraIso();
+  try { localStorage.setItem(CLAVE_DATOS, JSON.stringify(datos)); }
+  catch (e) { toast('El navegador no pudo guardar los datos (¿sin espacio?)'); }
+}
+function cargarAjustes() {
+  let a = {};
+  try { a = JSON.parse(localStorage.getItem(CLAVE_AJUSTES)) || {}; } catch (e) { a = {}; }
+  return {
+    clientId: typeof a.clientId === 'string' ? a.clientId : '',
+    conectado: !!a.conectado,
+    ultimaSync: typeof a.ultimaSync === 'string' ? a.ultimaSync : null,
+    pendientesCal: (a.pendientesCal && typeof a.pendientesCal === 'object') ? a.pendientesCal : {}
+  };
+}
+function guardarAjustes() { localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes)); }
+
+/* Ítems: cada cambio actualiza updatedAt; los borrados son tombstones (deleted: true). */
+function nuevoItem(extra) { const t = ahoraIso(); return { id: uid(), createdAt: t, updatedAt: t, deleted: false, ...extra }; }
+function marcar(item, cambios) { Object.assign(item, cambios, { updatedAt: ahoraIso() }); }
+
+/* Fusión ítem por ítem: gana el updatedAt más reciente (incluye tombstones). */
+function fusionarColeccion(a = [], b = []) {
+  const mapa = new Map();
+  a.forEach(x => mapa.set(x.id, x));
+  b.forEach(x => {
+    const ex = mapa.get(x.id);
+    if (!ex || x.updatedAt > ex.updatedAt) mapa.set(x.id, x);
+  });
+  return [...mapa.values()];
+}
+function fusionarDatos(local, remoto) {
+  return {
+    version: SCHEMA,
+    updatedAt: ahoraIso(),
+    tasks: fusionarColeccion(local.tasks, remoto.tasks),
+    projects: fusionarColeccion(local.projects, remoto.projects),
+    notes: fusionarColeccion(local.notes, remoto.notes)
+  };
+}
+
+/* ===================== Google: sesión OAuth ===================== */
+const tokenValido = () => !!accessToken && Date.now() < tokenVence;
+
+function marcarSesionVencida() { accessToken = null; tokenVence = 0; renderBanner(); renderEstado(); }
+
+async function gfetch(url, opts = {}, permitidos = []) {
+  if (!tokenValido()) { marcarSesionVencida(); throw new ErrorSesion('Sesión vencida'); }
+  const res = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + accessToken, ...(opts.headers || {}) } });
+  if (res.status === 401) { marcarSesionVencida(); throw new ErrorSesion('Sesión vencida'); }
+  if (!res.ok && !permitidos.includes(res.status)) {
+    let detalle = '';
+    try { detalle = (await res.text()).slice(0, 160); } catch (e) { detalle = ''; }
+    throw new Error(`Google respondió ${res.status}. ${detalle}`);
+  }
+  return res;
+}
+
+function crearTokenClient() {
+  if (!ajustes.clientId) throw new Error('Pegá primero tu Client ID en Ajustes.');
+  if (!window.google || !google.accounts || !google.accounts.oauth2) throw new Error('No se cargó Google Identity. Revisá tu conexión.');
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: ajustes.clientId,
+    scope: SCOPES,
+    callback: onToken,
+    error_callback: () => { toast('No se completó el inicio de sesión con Google.'); renderEstado(); }
+  });
+  return tokenClient;
+}
+
+function onToken(resp) {
+  if (resp.error) { toast('Google: ' + (resp.error_description || resp.error)); renderEstado(); return; }
+  accessToken = resp.access_token;
+  tokenVence = Date.now() + ((Number(resp.expires_in) || 3600) - 60) * 1000;
+  ajustes.conectado = true;
+  guardarAjustes();
+  toast('Sesión de Google activa');
+  renderTodo();
+  programarSync(200);
+}
+
+function pedirSesion(prompt) {
+  try {
+    if (!tokenClient) crearTokenClient();
+    tokenClient.requestAccessToken({ prompt });
+  } catch (e) { toast(e.message); }
+}
+
+function desconectar() {
+  accessToken = null;
+  tokenVence = 0;
+  tokenClient = null;
+  ajustes.conectado = false;
+  guardarAjustes();
+  clearTimeout(timerSync);
+  toast('Desconectado. Tus datos siguen en este dispositivo.');
+  renderTodo();
+}
+
+/* ===================== Google Drive ===================== */
+async function listarArchivos() {
+  const q = encodeURIComponent(`name = '${NOMBRE_ARCHIVO}' and trashed = false`);
+  const res = await gfetch(`${URL_DRIVE}?q=${q}&spaces=drive&orderBy=createdTime&fields=files(id,name,createdTime)&pageSize=20`);
+  return (await res.json()).files || [];
+}
+async function descargarArchivo(id) {
+  const res = await gfetch(`${URL_DRIVE}/${id}?alt=media`, {}, [404]);
+  if (res.status === 404) return null;
+  return normalizarDatos(await res.json());
+}
+async function subirArchivo(contenido, id) {
+  if (id) {
+    await gfetch(`${URL_SUBIDA}/${id}?uploadType=media&fields=id`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: contenido
+    });
+    return id;
+  }
+  const limite = 'org' + uid().replace(/[^a-z0-9]/gi, '');
+  const meta = JSON.stringify({ name: NOMBRE_ARCHIVO, mimeType: 'application/json' });
+  const cuerpo = `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+    `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${contenido}\r\n--${limite}--`;
+  const res = await gfetch(`${URL_SUBIDA}?uploadType=multipart&fields=id`, {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${limite}` }, body: cuerpo
+  });
+  return (await res.json()).id;
+}
+async function enviarAPapelera(id) {
+  await gfetch(`${URL_DRIVE}/${id}?fields=id`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true })
+  }, [404]);
+}
+
+/* ===================== Google Calendar ===================== */
+function horaLocal(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+}
+function eventoDeTarea(t) {
+  const [y, m, d] = t.due.split('-').map(Number);
+  const [hh, mm] = (t.time || '09:00').split(':').map(Number);
+  const inicio = new Date(y, m - 1, d, hh, mm);
+  const fin = new Date(inicio.getTime() + MIN_EVENTO * 60000);
+  return {
+    summary: t.title,
+    description: [t.notes, 'Creado desde Mi organizador'].filter(Boolean).join('\n\n'),
+    start: { dateTime: horaLocal(inicio), timeZone: ZONA },
+    end: { dateTime: horaLocal(fin), timeZone: ZONA }
+  };
+}
+async function sincronizarCalendarioTarea(t) {
+  const debeEstar = t.calendarWanted && t.due && !t.deleted;
+  const headers = { 'Content-Type': 'application/json' };
+  if (debeEstar) {
+    const body = JSON.stringify(eventoDeTarea(t));
+    if (t.googleEventId) {
+      const r = await gfetch(`${URL_EVENTOS}/${t.googleEventId}`, { method: 'PATCH', headers, body }, [404, 410]);
+      if (r.ok) return;
+      // El evento ya no existe en el calendario: se vuelve a crear
+    }
+    const r2 = await gfetch(URL_EVENTOS, { method: 'POST', headers, body });
+    t.googleEventId = (await r2.json()).id;
+    t.updatedAt = ahoraIso();
+  } else if (t.googleEventId) {
+    await gfetch(`${URL_EVENTOS}/${t.googleEventId}`, { method: 'DELETE' }, [404, 410]);
+    t.googleEventId = null;
+    t.updatedAt = ahoraIso();
+  }
+}
+function marcarPendienteCal(id) {
+  ajustes.pendientesCal = { ...ajustes.pendientesCal, [id]: true };
+  guardarAjustes();
+}
+function quitarPendiente(id) {
+  const p = { ...ajustes.pendientesCal };
+  delete p[id];
+  ajustes.pendientesCal = p;
+  guardarAjustes();
+}
+async function procesarCalendarioPendiente() {
+  const errores = [];
+  for (const id of Object.keys(ajustes.pendientesCal)) {
+    const t = datos.tasks.find(x => x.id === id);
+    if (!t) { quitarPendiente(id); continue; }
+    try {
+      await sincronizarCalendarioTarea(t);
+      quitarPendiente(id);
+    } catch (e) {
+      if (e instanceof ErrorSesion) throw e;
+      errores.push(`"${t.title}": ${e.message}`);
+    }
+  }
+  return errores;
+}
+
+/* ===================== Sincronización ===================== */
+function programarSync(ms = 3000) {
+  if (!tokenValido()) return;
+  clearTimeout(timerSync);
+  timerSync = setTimeout(() => sincronizar(), ms);
+}
+
+async function sincronizar({ manual = false } = {}) {
+  if (!tokenValido()) {
+    if (manual) toast('Renová la sesión de Google para sincronizar.');
+    renderBanner(); renderEstado();
+    return;
+  }
+  if (sincronizando) { syncPendiente = true; return; }
+  sincronizando = true;
+  renderEstado('Sincronizando…');
+  try {
+    // 1) Descargar lo remoto y fusionar ítem por ítem
+    const archivos = await listarArchivos();
+    let remoto = datosVacios();
+    for (const f of archivos) {
+      const r = await descargarArchivo(f.id);
+      if (r) remoto = fusionarDatos(remoto, r);
+    }
+    datos = fusionarDatos(datos, remoto);
+    guardarDatos();
+    // 2) Aplicar cambios pendientes de Calendar
+    const errores = await procesarCalendarioPendiente();
+    guardarDatos();
+    // 3) Subir la versión fusionada (si hay duplicados de otro dispositivo, se envían a la papelera)
+    await subirArchivo(JSON.stringify(datos), archivos[0] ? archivos[0].id : null);
+    for (const f of archivos.slice(1)) await enviarAPapelera(f.id);
+    ajustes.ultimaSync = ahoraIso();
+    guardarAjustes();
+    if (errores.length) toast('Sincronizado con avisos de Calendar: ' + errores[0]);
+    else if (manual) toast('Sincronizado');
+  } catch (e) {
+    if (e instanceof ErrorSesion) toast('La sesión de Google venció. Tus cambios están guardados; tocá Renovar sesión.');
+    else toast('No se pudo sincronizar: ' + (e instanceof TypeError ? 'sin conexión a internet' : e.message));
+  } finally {
+    sincronizando = false;
+    renderBanner(); renderEstado(); renderVista();
+    if (syncPendiente) { syncPendiente = false; programarSync(500); }
+  }
+}
+
+/* ===================== Operaciones de datos ===================== */
+function guardarTarea(cambios, id = null, extra = {}) {
+  let t = id ? datos.tasks.find(x => x.id === id) : null;
+  if (!t) {
+    t = nuevoItem({ due: null, time: null, priority: 'media', projectId: null, completed: false, tags: [], notes: '', calendarWanted: false, googleEventId: null });
+    datos.tasks.push(t);
+  }
+  marcar(t, { ...cambios, ...extra });
+  if (t.calendarWanted || t.googleEventId) marcarPendienteCal(t.id);
+  guardarDatos();
+  programarSync();
+  renderTodo();
+  return t;
+}
+
+function guardarProyecto(d, id = null) {
+  let p = id ? datos.projects.find(x => x.id === id) : null;
+  if (!p) {
+    p = nuevoItem({ notes: '', color: COLORES_PROYECTO[0], status: 'activo' });
+    datos.projects.push(p);
+  }
+  marcar(p, d);
+  guardarDatos();
+  programarSync();
+  return p;
+}
+
+function crearPostit(texto, color = 'amarillo') {
+  datos.notes.push(nuevoItem({ text: texto, color: esClave(COLORES_POSTIT, color) ? color : 'amarillo', pinned: false }));
+  guardarDatos();
+  programarSync();
+  renderTodo();
+}
+
+function tareasDeProyecto(id) { return datos.tasks.filter(t => !t.deleted && t.projectId === id); }
+
+function filtrarTareas(clave) {
+  const hoy = hoyIso();
+  return datos.tasks.filter(t => {
+    if (t.deleted) return false;
+    switch (clave) {
+      case 'hoy': return !t.completed && !!t.due && t.due <= hoy;
+      case 'proximas': return !t.completed && !!t.due && t.due > hoy;
+      case 'sin': return !t.completed && !t.due;
+      case 'completadas': return t.completed;
+      default: return true;
+    }
+  }).sort(ordenarTareas);
+}
+function ordenarTareas(a, b) {
+  if (a.completed !== b.completed) return a.completed ? 1 : -1;
+  const fa = a.due || '9999-99-99', fb = b.due || '9999-99-99';
+  if (fa !== fb) return fa < fb ? -1 : 1;
+  const ta = a.time || '99:99', tb = b.time || '99:99';
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return RANGO_PRIO[a.priority] - RANGO_PRIO[b.priority];
+}
+
+/* Lee el formulario de tarea. Devuelve null si hay un error (y avisa). */
+function guardarFormTarea(form) {
+  const fd = new FormData(form);
+  const title = String(fd.get('title') || '').trim();
+  if (!title) { toast('Falta el título'); return null; }
+  const fecha = leerFecha(fd.get('fecha'));
+  if (fecha === false) { toast('La fecha no es válida. Usá DD/MM/AAAA.'); return null; }
+  const hora = leerHora(fd.get('hora'));
+  if (hora === false) { toast('La hora no es válida. Usá HH:MM.'); return null; }
+  const due = fecha || (hora ? hoyIso() : null);
+  const id = fd.get('id') || null;
+  const extra = id ? {} : { calendarWanted: fd.get('agendar') === 'on' && !!due };
+  const t = guardarTarea({
+    title,
+    notes: String(fd.get('notes') || '').trim(),
+    due,
+    time: due ? hora : null,
+    priority: esClave(PRIORIDADES, fd.get('priority')) ? fd.get('priority') : 'media',
+    projectId: fd.get('projectId') || null,
+    tags: parseTags(fd.get('tags')),
+    completed: fd.get('completed') === 'on'
+  }, id, extra);
+  return t.id;
+}
+
+function leerFecha(txt) {
+  const t = String(txt || '').trim();
+  if (!t) return null;
+  const m = t.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?$/);
+  if (!m) return false;
+  const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : new Date().getFullYear();
+  return fechaValida(y, Number(m[2]), Number(m[1])) || false;
+}
+function leerHora(txt) {
+  const t = String(txt || '').trim().toLowerCase();
+  if (!t) return null;
+  const m = t.match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(?:hs|hrs|h)?$/);
+  if (!m) return false;
+  const h = Number(m[1]), mi = m[2] ? Number(m[2]) : 0;
+  if (h > 23 || mi > 59) return false;
+  return `${pad(h)}:${pad(mi)}`;
+}
+
+function toggleTarea(id) {
+  autoguardarProyecto();
+  const t = datos.tasks.find(x => x.id === id);
+  if (!t) return;
+  guardarTarea({ completed: !t.completed }, id);
+  if (modalActual && modalActual.tipo === 'proyecto') abrirProyecto(modalActual.id);
+}
+
+function borrarTarea(id) {
+  const t = datos.tasks.find(x => x.id === id);
+  if (!t) return;
+  marcar(t, { deleted: true, calendarWanted: false });
+  if (t.googleEventId) marcarPendienteCal(t.id);
+  guardarDatos();
+  programarSync();
+  cerrarModal();
+  renderTodo();
+  toast('Tarea eliminada');
+}
+
+function calAgendar(id) {
+  const f = $('#fTarea');
+  if (f && !guardarFormTarea(f)) return;
+  const t = datos.tasks.find(x => x.id === id);
+  if (!t) return;
+  if (!t.due) { toast('Primero poné una fecha a la tarea.'); return; }
+  guardarTarea({ calendarWanted: true }, id);
+  toast(tokenValido() ? 'Se agendará en Calendar al sincronizar' : 'Guardado. Renová la sesión de Google para agendarla.');
+  if (modalActual && modalActual.tipo === 'tarea') abrirTarea(id);
+}
+
+function calQuitar(id) {
+  const f = $('#fTarea');
+  if (f && !guardarFormTarea(f)) return;
+  guardarTarea({ calendarWanted: false }, id);
+  toast(tokenValido() ? 'Se quitará del calendario al sincronizar' : 'Guardado. Se quitará del calendario al renovar la sesión.');
+  if (modalActual && modalActual.tipo === 'tarea') abrirTarea(id);
+}
+
+function fijarPostit(id) {
+  const n = datos.notes.find(x => x.id === id);
+  if (!n) return;
+  marcar(n, { pinned: !n.pinned });
+  guardarDatos(); programarSync(); renderVista();
+}
+function colorPostit(id, color) {
+  const n = datos.notes.find(x => x.id === id);
+  if (!n || !esClave(COLORES_POSTIT, color)) return;
+  marcar(n, { color });
+  guardarDatos(); programarSync(); renderVista();
+}
+function borrarPostit(id) {
+  const n = datos.notes.find(x => x.id === id);
+  if (!n) return;
+  marcar(n, { deleted: true });
+  guardarDatos(); programarSync(); renderVista();
+  toast('Post-it borrado');
+}
+function postitATarea(id) {
+  const n = datos.notes.find(x => x.id === id && !x.deleted);
+  if (!n) return;
+  const lineas = n.text.split('\n');
+  const primera = lineas[0].trim();
+  const titulo = primera.slice(0, 200) || 'Tarea';
+  const notas = [primera.slice(200), ...lineas.slice(1)].filter(Boolean).join('\n').trim();
+  guardarTarea({ title: titulo, notes: notas }, null);
+  marcar(n, { deleted: true });
+  guardarDatos(); programarSync(); renderTodo();
+  toast('Post-it convertido en tarea');
+}
+
+/* ===================== Proyectos ===================== */
+function leerFormProyecto(form, silencioso = false) {
+  const fd = new FormData(form);
+  const name = String(fd.get('name') || '').trim();
+  if (!name) { if (!silencioso) toast('Falta el nombre del proyecto'); return null; }
+  return {
+    name: name.slice(0, 200),
+    color: colorValido(fd.get('color')),
+    status: esClave(ESTADOS_PROY, fd.get('status')) ? fd.get('status') : 'activo',
+    notes: String(fd.get('notes') || '').trim()
+  };
+}
+function guardarFormProyecto(form) {
+  const d = leerFormProyecto(form);
+  if (!d) return;
+  guardarProyecto(d, new FormData(form).get('id') || null);
+  cerrarModal();
+  renderTodo();
+  toast('Proyecto guardado');
+}
+/* Guarda en silencio los campos del proyecto abierto antes de una acción dentro del modal */
+function autoguardarProyecto() {
+  const f = $('#fProy');
+  if (!f || !modalActual || modalActual.tipo !== 'proyecto' || !modalActual.id) return;
+  const d = leerFormProyecto(f, true);
+  if (d) guardarProyecto(d, modalActual.id);
+}
+function vincularTarea(proyId) {
+  autoguardarProyecto();
+  const tid = $('#selVincular') ? $('#selVincular').value : '';
+  if (!tid) { toast('Elegí una tarea para vincular'); return; }
+  guardarTarea({ projectId: proyId }, tid);
+  abrirProyecto(proyId);
+}
+function desvincularTarea(tid, proyId) {
+  autoguardarProyecto();
+  guardarTarea({ projectId: null }, tid);
+  abrirProyecto(proyId);
+}
+function nuevaTareaProy(proyId) {
+  autoguardarProyecto();
+  const titulo = ($('#nuevaTareaProy') ? $('#nuevaTareaProy').value : '').trim();
+  if (!titulo) { toast('Escribí el título de la tarea'); return; }
+  guardarTarea({ title: titulo, projectId: proyId }, null);
+  abrirProyecto(proyId);
+}
+function borrarProyecto(id) {
+  if (!confirm('¿Eliminar el proyecto? Sus tareas quedan sin proyecto.')) return;
+  const p = datos.projects.find(x => x.id === id);
+  if (!p) return;
+  marcar(p, { deleted: true });
+  datos.tasks.filter(t => t.projectId === id && !t.deleted).forEach(t => marcar(t, { projectId: null }));
+  guardarDatos(); programarSync(); cerrarModal(); renderTodo();
+  toast('Proyecto eliminado');
+}
+
+/* ===================== Carga rápida ===================== */
+function onCaptura() {
+  const txt = $('#inputCaptura').value.trim();
+  if (!txt) return;
+  mostrarPrevia(parsearCaptura(txt));
+}
+function mostrarPrevia(p) {
+  const proyectos = datos.projects.filter(x => !x.deleted);
+  $('#previa').innerHTML = `
+  <form id="fPrevia" class="previa">
+    <div class="grid-2">
+      <div><label>Guardar como</label><select name="tipo"><option value="tarea">Tarea</option><option value="postit">Post-it</option></select></div>
+      <div><label>Color (si es post-it)</label><select name="color">${opciones(NOMBRE_COLOR, 'amarillo')}</select></div>
+    </div>
+    <label>Título o texto</label>
+    <input name="titulo" required value="${esc(p.titulo)}">
+    <div class="solo-tarea">
+      <div class="grid-2">
+        <div><label>Fecha</label><input name="fecha" placeholder="DD/MM/AAAA" value="${fechaCorta(p.fecha)}"></div>
+        <div><label>Hora</label><input name="hora" placeholder="HH:MM" value="${p.hora || ''}"></div>
+      </div>
+      <div class="grid-2">
+        <div><label>Prioridad</label><select name="priority">${opciones(PRIORIDADES, 'media')}</select></div>
+        <div><label>Proyecto</label><select name="projectId"><option value="">Sin proyecto</option>${proyectos.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+      </div>
+      <label>Etiquetas (separadas por coma)</label>
+      <input name="tags" value="${esc(p.tags.join(', '))}">
+      <label class="opcion"><input type="checkbox" name="agendar"> Agendar también en Google Calendar (requiere fecha)</label>
+    </div>
+    <div class="fila entre acciones">
+      <button type="button" data-accion="cerrarPrevia">Descartar</button>
+      <button class="primario" type="submit">Guardar</button>
+    </div>
+  </form>`;
+}
+function guardarPrevia(form) {
+  const fd = new FormData(form);
+  const titulo = String(fd.get('titulo') || '').trim();
+  if (!titulo) { toast('Escribí un título'); return; }
+  if (fd.get('tipo') === 'postit') {
+    crearPostit(titulo, fd.get('color'));
+    toast('Post-it guardado');
+  } else {
+    const fecha = leerFecha(fd.get('fecha'));
+    if (fecha === false) { toast('La fecha no es válida. Usá DD/MM/AAAA.'); return; }
+    const hora = leerHora(fd.get('hora'));
+    if (hora === false) { toast('La hora no es válida. Usá HH:MM.'); return; }
+    const due = fecha || (hora ? hoyIso() : null);
+    guardarTarea({
+      title: titulo,
+      due,
+      time: due ? hora : null,
+      priority: esClave(PRIORIDADES, fd.get('priority')) ? fd.get('priority') : 'media',
+      projectId: fd.get('projectId') || null,
+      tags: parseTags(fd.get('tags'))
+    }, null, { calendarWanted: fd.get('agendar') === 'on' && !!due });
+    toast(due ? 'Tarea guardada' : 'Tarea guardada sin fecha');
+  }
+  $('#previa').innerHTML = '';
+  $('#inputCaptura').value = '';
+}
+
+/* ===================== Modal ===================== */
+function abrirModal(tipo, id, titulo, html) {
+  modalActual = { tipo, id };
+  $('#modalTitulo').textContent = titulo;
+  $('#modalCuerpo').innerHTML = html;
+  $('#modal').classList.remove('oculto');
+}
+function cerrarModal() {
+  modalActual = null;
+  $('#modal').classList.add('oculto');
+  $('#modalCuerpo').innerHTML = '';
+}
+
+function abrirTarea(id = null) {
+  const t = id ? datos.tasks.find(x => x.id === id && !x.deleted) : null;
+  if (id && !t) return;
+  const v = t || { title: '', notes: '', due: null, time: null, priority: 'media', projectId: null, completed: false, tags: [] };
+  const proyectos = datos.projects.filter(p => !p.deleted);
+  const bloqueCal = t
+    ? `<div class="bloque-cal">
+        <strong>Google Calendar</strong>
+        <div class="ayuda">${t.googleEventId ? 'Agendada en tu calendario principal.' : 'No está agendada.'}${t.calendarWanted && !t.googleEventId && t.due ? ' Se agendará al sincronizar.' : ''}</div>
+        <div class="fila" style="margin-top:8px">
+          <button type="button" data-accion="calAgendar" data-id="${t.id}">${t.googleEventId ? 'Actualizar en Calendar' : 'Agendar en Calendar'}</button>
+          ${t.googleEventId ? `<button type="button" class="peligro" data-accion="calQuitar" data-id="${t.id}">Quitar del calendario</button>` : ''}
+        </div>
+      </div>`
+    : '<label class="opcion"><input type="checkbox" name="agendar"> Agendar también en Google Calendar al guardar (requiere fecha)</label>';
+  const html = `
+  <form id="fTarea">
+    <input type="hidden" name="id" value="${t ? t.id : ''}">
+    <label>Título</label>
+    <input name="title" required value="${esc(v.title)}">
+    <label>Notas</label>
+    <textarea name="notes">${esc(v.notes)}</textarea>
+    <div class="grid-2">
+      <div><label>Fecha</label><input name="fecha" placeholder="DD/MM/AAAA" inputmode="numeric" value="${fechaCorta(v.due)}"></div>
+      <div><label>Hora</label><input name="hora" placeholder="HH:MM" inputmode="numeric" value="${v.time || ''}"></div>
+    </div>
+    <div class="grid-2">
+      <div><label>Prioridad</label><select name="priority">${opciones(PRIORIDADES, v.priority)}</select></div>
+      <div><label>Proyecto</label>
+        <select name="projectId"><option value="">Sin proyecto</option>${proyectos.map(p => `<option value="${p.id}" ${p.id === v.projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      </div>
+    </div>
+    <label>Etiquetas (separadas por coma)</label>
+    <input name="tags" value="${esc((v.tags || []).join(', '))}">
+    <label class="opcion"><input type="checkbox" name="completed" ${v.completed ? 'checked' : ''}> Completada</label>
+    ${bloqueCal}
+    <div class="fila entre acciones">
+      ${t ? `<button type="button" class="peligro" data-accion="borrarTarea" data-id="${t.id}">Eliminar</button>` : '<span></span>'}
+      <div class="fila">
+        <button type="button" data-accion="cerrarModal">Cancelar</button>
+        <button class="primario" type="submit">Guardar</button>
+      </div>
+    </div>
+  </form>`;
+  abrirModal('tarea', id, t ? 'Editar tarea' : 'Nueva tarea', html);
+}
+
+function abrirProyecto(id = null) {
+  const p = id ? datos.projects.find(x => x.id === id && !x.deleted) : null;
+  if (id && !p) return;
+  const v = p || { name: '', color: COLORES_PROYECTO[0], status: 'activo', notes: '' };
+  const html = `
+  <form id="fProy">
+    <input type="hidden" name="id" value="${p ? p.id : ''}">
+    <label>Nombre</label>
+    <input name="name" required value="${esc(v.name)}">
+    <label>Color</label>
+    <div class="colores">${COLORES_PROYECTO.map(c => `<label class="swatch"><input type="radio" name="color" value="${c}" ${c === v.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div>
+    <label>Estado</label>
+    <select name="status">${opciones(ESTADOS_PROY, v.status)}</select>
+    <label>Notas</label>
+    <textarea name="notes">${esc(v.notes)}</textarea>
+    <div class="fila entre acciones">
+      ${p ? `<button type="button" class="peligro" data-accion="borrarProyecto" data-id="${p.id}">Eliminar</button>` : '<span></span>'}
+      <div class="fila">
+        <button type="button" data-accion="cerrarModal">Cancelar</button>
+        <button class="primario" type="submit">Guardar</button>
+      </div>
+    </div>
+  </form>
+  ${p ? seccionTareasProyecto(p) : '<p class="ayuda">Guardá el proyecto para vincularle tareas.</p>'}`;
+  abrirModal('proyecto', p ? p.id : null, p ? 'Editar proyecto' : 'Nuevo proyecto', html);
+}
+
+function seccionTareasProyecto(p) {
+  const ts = tareasDeProyecto(p.id);
+  const hechas = ts.filter(t => t.completed).length;
+  const pct = ts.length ? Math.round(hechas / ts.length * 100) : 0;
+  const disponibles = datos.tasks.filter(t => !t.deleted && !t.completed && t.projectId !== p.id);
+  return `
+  <hr style="border:none;border-top:1px solid var(--borde);margin:16px 0">
+  <h3>Tareas vinculadas</h3>
+  <div class="progreso"><div style="width:${pct}%;background:${p.color}"></div></div>
+  <div class="ayuda">${hechas} de ${ts.length} completadas (${pct}%)</div>
+  <div class="lista-mini" style="margin-top:8px">
+    ${ts.map(t => `
+      <div class="fila-mini">
+        <button class="chico" type="button" data-accion="toggleTarea" data-id="${t.id}">${t.completed ? 'Reabrir' : 'Completar'}</button>
+        <span class="${t.completed ? 'tachado' : ''}">${esc(t.title)}</span>
+        <button class="chico" type="button" data-accion="desvincularTarea" data-id="${t.id}" data-proy="${p.id}">Quitar</button>
+      </div>`).join('') || '<div class="ayuda">Todavía no hay tareas.</div>'}
+  </div>
+  <label>Vincular tarea existente</label>
+  <div class="fila">
+    <select id="selVincular" style="flex:1"><option value="">Elegí una tarea…</option>${disponibles.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select>
+    <button type="button" data-accion="vincularTarea" data-proy="${p.id}">Vincular</button>
+  </div>
+  <label>Nueva tarea en este proyecto</label>
+  <div class="fila">
+    <input id="nuevaTareaProy" placeholder="Título de la tarea" style="flex:1">
+    <button class="primario" type="button" data-accion="nuevaTareaProy" data-id="${p.id}">Agregar</button>
+  </div>`;
+}
+
+function abrirPostit(id) {
+  const n = datos.notes.find(x => x.id === id && !x.deleted);
+  if (!n) return;
+  const html = `
+  <form id="fPostit">
+    <input type="hidden" name="id" value="${n.id}">
+    <textarea name="text" required style="min-height:140px">${esc(n.text)}</textarea>
+    <label>Color</label>
+    <div class="colores">${colorRadios(n.color, 'color')}</div>
+    <div class="fila entre acciones">
+      <span></span>
+      <div class="fila">
+        <button type="button" data-accion="cerrarModal">Cancelar</button>
+        <button class="primario" type="submit">Guardar</button>
+      </div>
+    </div>
+  </form>`;
+  abrirModal('postit', n.id, 'Editar post-it', html);
+}
+function guardarPostitForm(form) {
+  const fd = new FormData(form);
+  const texto = String(fd.get('text') || '').trim();
+  if (!texto) { toast('El post-it no puede estar vacío'); return; }
+  const n = datos.notes.find(x => x.id === fd.get('id'));
+  if (n) marcar(n, { text: texto, color: esClave(COLORES_POSTIT, fd.get('color')) ? fd.get('color') : 'amarillo' });
+  guardarDatos(); programarSync(); cerrarModal(); renderTodo();
+}
+
+/* ===================== Render ===================== */
+function estadoConexion() {
+  if (!navigator.onLine) return 'Sin conexión (cambios guardados localmente)';
+  if (!ajustes.clientId) return 'Sin Client ID (modo solo local)';
+  if (tokenValido()) return 'Conectado a Google';
+  if (ajustes.conectado) return 'Sesión vencida';
+  return 'Sin conectar (modo solo local)';
+}
+function renderEstado(extra) {
+  let txt = extra || estadoConexion();
+  if (!extra && ajustes.ultimaSync) txt += ' · última sync ' + fechaHoraTxt(ajustes.ultimaSync);
+  $('#estadoSync').textContent = txt;
+}
+function renderBanner() {
+  $('#bannerSesion').innerHTML = (ajustes.conectado && !tokenValido())
+    ? '<div class="banner"><span>La sesión de Google venció. Tus cambios siguen guardados en este dispositivo.</span><button class="primario" type="button" data-accion="renovar">Renovar sesión</button></div>'
+    : '';
+}
+function renderNav() {
+  const botones = clase => SECCIONES.map(([k, l]) => `<button type="button" class="${clase} ${vista === k ? 'activo' : ''}" data-accion="ir" data-id="${k}">${l}</button>`).join('');
+  $('#navLateral').innerHTML = botones('nav-btn');
+  $('#navInferior').innerHTML = botones('tab');
+}
+function renderVista() {
+  $('#tituloVista').textContent = Object.fromEntries(SECCIONES)[vista];
+  const vistas = { tareas: vistaTareas, proyectos: vistaProyectos, postits: vistaPostits, ajustes: vistaAjustes };
+  $('#vista').innerHTML = vistas[vista]();
+  if (vista === 'postits') renderListaPostits();
+}
+function renderTodo() { renderNav(); renderBanner(); renderEstado(); renderVista(); }
+
+function filaTarea(t) {
+  const proy = datos.projects.find(p => p.id === t.projectId && !p.deleted);
+  const vencida = !!t.due && !t.completed && t.due < hoyIso();
+  const fechaTxt = t.due ? `${fechaCorta(t.due)}${t.time ? ' ' + t.time : ''}` : 'Sin fecha';
+  return `
+  <div class="item" data-accion="editarTarea" data-id="${t.id}">
+    <button type="button" class="check ${t.completed ? 'hecho' : ''}" data-accion="toggleTarea" data-id="${t.id}" aria-label="Completar">${t.completed ? '✓' : ''}</button>
+    <div class="cuerpo">
+      <div class="titulo ${t.completed ? 'tachado' : ''}">${esc(t.title)}</div>
+      <div class="meta">
+        <span class="${vencida ? 'rojo' : ''}">${vencida ? 'Vencida · ' : ''}${esc(fechaTxt)}</span>
+        <span class="pill p-${t.priority}">${PRIORIDADES[t.priority]}</span>
+        ${proy ? `<span class="pill" style="border-color:${proy.color};color:${proy.color}">${esc(proy.name)}</span>` : ''}
+        ${t.tags.map(g => `<span>#${esc(g)}</span>`).join('')}
+        ${t.googleEventId ? '<span class="calbadge">En Calendar</span>' : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function vistaTareas() {
+  const chips = FILTROS.map(([k, l]) => `<button type="button" class="chip ${filtro === k ? 'activo' : ''}" data-accion="filtro" data-id="${k}">${l} (${filtrarTareas(k).length})</button>`).join('');
+  const lista = filtrarTareas(filtro).map(filaTarea).join('') || '<div class="vacio">No hay tareas en esta vista.</div>';
+  return `
+  <div class="fila entre" style="margin-bottom:10px">
+    <div class="chips">${chips}</div>
+    <button class="primario" type="button" data-accion="nuevaTarea">+ Nueva tarea</button>
+  </div>
+  <div class="card lista">${lista}</div>`;
+}
+
+function vistaProyectos() {
+  const proyectos = datos.projects.filter(p => !p.deleted)
+    .sort((a, b) => (ORDEN_ESTADO[a.status] - ORDEN_ESTADO[b.status]) || a.name.localeCompare(b.name, 'es'));
+  const tarjetas = proyectos.map(p => {
+    const ts = tareasDeProyecto(p.id);
+    const hechas = ts.filter(t => t.completed).length;
+    const pct = ts.length ? Math.round(hechas / ts.length * 100) : 0;
+    return `
+    <div class="card proyecto" data-accion="editarProyecto" data-id="${p.id}" style="border-left:6px solid ${p.color}">
+      <div class="fila entre"><strong>${esc(p.name)}</strong><span class="pill">${ESTADOS_PROY[p.status]}</span></div>
+      <div class="progreso"><div style="width:${pct}%;background:${p.color}"></div></div>
+      <div class="ayuda">${ts.length ? `${hechas} de ${ts.length} tareas completadas (${pct}%)` : 'Sin tareas vinculadas'}</div>
+      ${p.notes ? `<div class="notas-p">${esc(p.notes)}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `
+  <div class="fila entre" style="justify-content:flex-end;margin-bottom:10px">
+    <button class="primario" type="button" data-accion="nuevoProyecto">+ Nuevo proyecto</button>
+  </div>
+  <div class="grid-proy">${tarjetas || '<div class="vacio">Todavía no hay proyectos.</div>'}</div>`;
+}
+
+function vistaPostits() {
+  return `
+  <div class="card">
+    <form id="formPostit">
+      <textarea id="textoPostit" placeholder="Escribí una nota rápida…"></textarea>
+      <div class="fila entre" style="margin-top:8px">
+        <div class="colores">${colorRadios('amarillo', 'colorNuevo')}</div>
+        <button class="primario" type="submit">Agregar post-it</button>
+      </div>
+    </form>
+  </div>
+  <div style="margin:14px 0">
+    <input id="buscarPostit" placeholder="Buscar en post-its…" value="${esc(busquedaPostit)}">
+  </div>
+  <div id="listaPostits" class="grid-postit"></div>`;
+}
+function renderListaPostits() {
+  const q = busquedaPostit.trim().toLowerCase();
+  const notas = datos.notes
+    .filter(n => !n.deleted && (!q || n.text.toLowerCase().includes(q)))
+    .sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || (a.updatedAt < b.updatedAt ? 1 : -1));
+  $('#listaPostits').innerHTML = notas.map(n => `
+    <div class="postit" style="background:${COLORES_POSTIT[n.color]}">
+      <div>${n.pinned ? '<span class="pin">Fijado</span>' : ''}</div>
+      <div class="ptexto">${esc(n.text)}</div>
+      <div class="pacc">
+        <button class="chico" type="button" data-accion="fijarPostit" data-id="${n.id}">${n.pinned ? 'Desfijar' : 'Fijar'}</button>
+        <button class="chico" type="button" data-accion="editarPostit" data-id="${n.id}">Editar</button>
+        <button class="chico" type="button" data-accion="postitATarea" data-id="${n.id}">Convertir en tarea</button>
+        <button class="chico" type="button" data-accion="borrarPostit" data-id="${n.id}">Borrar</button>
+      </div>
+      <div class="colores-mini">
+        ${Object.keys(COLORES_POSTIT).map(k => `<button type="button" class="dot" style="background:${COLORES_POSTIT[k]}" data-accion="colorPostit" data-id="${n.id}" data-color="${k}" aria-label="Color ${NOMBRE_COLOR[k]}"></button>`).join('')}
+      </div>
+    </div>`).join('') || '<div class="vacio">No hay post-its.</div>';
+}
+
+function vistaAjustes() {
+  const conectado = !!ajustes.conectado;
+  return `
+  <div class="card">
+    <h3>Google</h3>
+    <label for="clientId">Client ID de OAuth (se guarda solo en este navegador)</label>
+    <div class="fila">
+      <input id="clientId" placeholder="xxxx.apps.googleusercontent.com" value="${esc(ajustes.clientId)}" style="flex:1">
+      <button type="button" data-accion="guardarClientId">Guardar</button>
+    </div>
+    <p class="ayuda">Estado: <strong>${esc(estadoConexion())}</strong></p>
+    <div class="fila">
+      ${conectado
+        ? '<button type="button" class="peligro" data-accion="desconectar">Desconectar</button>'
+        : '<button type="button" class="primario" data-accion="conectar">Conectar con Google</button>'}
+      ${conectado && !tokenValido() ? '<button type="button" class="primario" data-accion="renovar">Renovar sesión</button>' : ''}
+      <button type="button" data-accion="sincronizar" ${tokenValido() ? '' : 'disabled'}>Sincronizar ahora</button>
+    </div>
+    <p class="ayuda">Última sincronización: ${ajustes.ultimaSync ? fechaHoraTxt(ajustes.ultimaSync) : 'nunca'}</p>
+  </div>
+  <div class="card">
+    <h3>Respaldo manual</h3>
+    <div class="fila">
+      <button type="button" data-accion="exportar">Exportar JSON</button>
+      <button type="button" data-accion="importar">Importar JSON</button>
+      <input id="archivoImport" type="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="ayuda">Importar fusiona el archivo con tus datos actuales; no borra nada.</p>
+  </div>`;
+}
+
+/* ===================== Ajustes: acciones ===================== */
+function guardarClientId() {
+  const v = ($('#clientId').value || '').trim();
+  if (v && !/\.apps\.googleusercontent\.com$/.test(v)) {
+    toast('Ese Client ID no parece válido (debe terminar en .apps.googleusercontent.com)');
+    return;
+  }
+  if (v !== ajustes.clientId) {
+    ajustes.clientId = v;
+    ajustes.conectado = false;
+    accessToken = null;
+    tokenVence = 0;
+    tokenClient = null;
+    guardarAjustes();
+  }
+  toast(v ? 'Client ID guardado' : 'Client ID borrado');
+  renderTodo();
+}
+
+function exportar() {
+  const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mi-organizador-respaldo-${hoyIso()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importarArchivo(file) {
+  try {
+    const obj = JSON.parse(await file.text());
+    const fuente = obj && obj.datos ? obj.datos : obj;
+    if (!fuente || typeof fuente !== 'object' || !['tasks', 'projects', 'notes'].some(k => Array.isArray(fuente[k]))) {
+      throw new Error('el archivo no tiene el formato del organizador');
+    }
+    datos = fusionarDatos(datos, normalizarDatos(fuente));
+    guardarDatos();
+    programarSync(500);
+    renderTodo();
+    toast('Respaldo importado');
+  } catch (e) {
+    toast('No se pudo importar: ' + (e.message || 'archivo inválido'));
+  }
+}
+
+/* ===================== Eventos ===================== */
+const ACCIONES = {
+  ir: el => { vista = el.dataset.id; renderTodo(); window.scrollTo(0, 0); },
+  filtro: el => { filtro = el.dataset.id; renderVista(); },
+  nuevaTarea: () => abrirTarea(null),
+  editarTarea: el => abrirTarea(el.dataset.id),
+  toggleTarea: el => toggleTarea(el.dataset.id),
+  borrarTarea: el => { if (confirm('¿Eliminar esta tarea?')) borrarTarea(el.dataset.id); },
+  calAgendar: el => calAgendar(el.dataset.id),
+  calQuitar: el => calQuitar(el.dataset.id),
+  nuevoProyecto: () => abrirProyecto(null),
+  editarProyecto: el => abrirProyecto(el.dataset.id),
+  borrarProyecto: el => borrarProyecto(el.dataset.id),
+  vincularTarea: el => vincularTarea(el.dataset.proy),
+  desvincularTarea: el => desvincularTarea(el.dataset.id, el.dataset.proy),
+  nuevaTareaProy: el => nuevaTareaProy(el.dataset.id),
+  fijarPostit: el => fijarPostit(el.dataset.id),
+  editarPostit: el => abrirPostit(el.dataset.id),
+  colorPostit: el => colorPostit(el.dataset.id, el.dataset.color),
+  postitATarea: el => postitATarea(el.dataset.id),
+  borrarPostit: el => { if (confirm('¿Borrar este post-it?')) borrarPostit(el.dataset.id); },
+  cerrarModal: () => cerrarModal(),
+  cerrarPrevia: () => { $('#previa').innerHTML = ''; },
+  guardarClientId: () => guardarClientId(),
+  conectar: () => pedirSesion('consent'),
+  renovar: () => pedirSesion(''),
+  desconectar: () => desconectar(),
+  sincronizar: () => sincronizar({ manual: true }),
+  exportar: () => exportar(),
+  importar: () => $('#archivoImport').click()
+};
+
+document.addEventListener('click', e => {
+  if (e.target.id === 'modal') { cerrarModal(); return; }
+  const el = e.target.closest('[data-accion]');
+  if (!el) return;
+  const fn = ACCIONES[el.dataset.accion];
+  if (fn) fn(el);
+});
+
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (f.id === 'formCaptura') { e.preventDefault(); onCaptura(); }
+  else if (f.id === 'fPrevia') { e.preventDefault(); guardarPrevia(f); }
+  else if (f.id === 'fTarea') { e.preventDefault(); if (guardarFormTarea(f)) { cerrarModal(); toast('Tarea guardada'); } }
+  else if (f.id === 'fProy') { e.preventDefault(); guardarFormProyecto(f); }
+  else if (f.id === 'formPostit') {
+    e.preventDefault();
+    const texto = $('#textoPostit').value.trim();
+    if (texto) crearPostit(texto, new FormData(f).get('colorNuevo'));
+  }
+  else if (f.id === 'fPostit') { e.preventDefault(); guardarPostitForm(f); }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.name === 'tipo' && t.form && t.form.id === 'fPrevia') {
+    const esPost = t.value === 'postit';
+    t.form.querySelectorAll('.solo-tarea').forEach(el => { el.hidden = esPost; });
+  }
+  if (t.id === 'archivoImport' && t.files[0]) {
+    importarArchivo(t.files[0]);
+    t.value = '';
+  }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'buscarPostit') {
+    busquedaPostit = e.target.value;
+    renderListaPostits();
+  }
+});
+
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && modalActual) cerrarModal(); });
+window.addEventListener('online', () => { renderEstado(); programarSync(1000); });
+window.addEventListener('offline', () => renderEstado());
+
+/* ===================== Inicio ===================== */
+datos = cargarDatos();
+ajustes = cargarAjustes();
+renderTodo();
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+})();
+</script>
+</body>
+</html>
