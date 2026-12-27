@@ -12,8 +12,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
-:root{--bg:#f4f6fb;--card:#ffffff;--texto:#1c2233;--texto2:#5b6478;--borde:#e2e6ef;--acento:#4f7cff;--acento-txt:#ffffff;--peligro:#e5484d;--ok:#22a06b;--aviso:#f5a524;--sombra:0 1px 3px rgba(20,30,60,.08);color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1320;--card:#171d2e;--texto:#e8ecf6;--texto2:#9aa4bd;--borde:#27304a;--acento:#6d93ff;--sombra:none}}
+:root{--bg:#f4f6fb;--card:#ffffff;--texto:#1c2233;--texto2:#5b6478;--borde:#e2e6ef;--acento:#4f7cff;--acento-txt:#ffffff;--peligro:#e5484d;--ok:#22a06b;--aviso:#f5a524;--sombra:0 1px 3px rgba(20,30,60,.08);color-scheme:light}
+html[data-tema="oscuro"]{--bg:#0f1320;--card:#171d2e;--texto:#e8ecf6;--texto2:#9aa4bd;--borde:#27304a;--acento:#6d93ff;--sombra:none;color-scheme:dark}
+@media (prefers-color-scheme:dark){html[data-tema="automatico"]{--bg:#0f1320;--card:#171d2e;--texto:#e8ecf6;--texto2:#9aa4bd;--borde:#27304a;--acento:#6d93ff;--sombra:none;color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
@@ -374,10 +375,18 @@ function cargarAjustes() {
     conectado: !!a.conectado,
     ultimaSync: typeof a.ultimaSync === 'string' ? a.ultimaSync : null,
     pendientesCal: (a.pendientesCal && typeof a.pendientesCal === 'object') ? a.pendientesCal : {},
-    token: tok
+    token: tok,
+    nombre: typeof a.nombre === 'string' ? a.nombre.slice(0, 40) : '',
+    tema: ['automatico', 'claro', 'oscuro'].includes(a.tema) ? a.tema : 'automatico'
   };
 }
 function guardarAjustes() { localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes)); }
+function aplicarTema() { document.documentElement.dataset.tema = ajustes.tema || 'automatico'; }
+function saludo() {
+  const h = new Date().getHours();
+  const base = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+  return ajustes.nombre ? `${base}, ${esc(ajustes.nombre)}` : base;
+}
 
 /* Configuración de IA: vive solo en localStorage, nunca se exporta ni se sincroniza. */
 function cargarConfigIA() {
@@ -1662,6 +1671,7 @@ function vistaTareas() {
     ? '<button type="button" data-accion="iaResumen">Resumen del día (IA)</button>'
     : '';
   return `
+  <p class="ayuda" style="margin:0 0 8px">${saludo()}</p>
   <div class="fila entre" style="margin-bottom:10px">
     <div class="chips">${chips}</div>
     <div class="fila">
@@ -1739,21 +1749,20 @@ function vistaAjustes() {
   const conectado = !!ajustes.conectado;
   return `
   <div class="card">
-    <h3>Google</h3>
-    <label for="clientId">Client ID de OAuth (se guarda solo en este navegador)</label>
+    <h3>Sincronización</h3>
+    ${conectado ? '' : '<p class="ayuda">Todavía no estás conectado a Google.</p><div class="fila"><button type="button" class="primario" data-accion="conectar">Conectar con Google</button></div>'}
     <div class="fila">
-      <input id="clientId" placeholder="xxxx.apps.googleusercontent.com" value="${esc(ajustes.clientId)}" style="flex:1">
-      <button type="button" data-accion="guardarClientId">Guardar</button>
-    </div>
-    <p class="ayuda">Estado: <strong>${esc(estadoConexion())}</strong></p>
-    <div class="fila">
-      ${conectado
-        ? '<button type="button" class="peligro" data-accion="desconectar">Desconectar</button>'
-        : '<button type="button" class="primario" data-accion="conectar">Conectar con Google</button>'}
-      ${conectado && !tokenValido() ? '<button type="button" class="primario" data-accion="renovar">Renovar sesión</button>' : ''}
       <button type="button" data-accion="sincronizar" ${tokenValido() ? '' : 'disabled'}>Sincronizar ahora</button>
     </div>
     <p class="ayuda">Última sincronización: ${ajustes.ultimaSync ? fechaHoraTxt(ajustes.ultimaSync) : 'nunca'}</p>
+  </div>
+  <div class="card">
+    <h3>Perfil y apariencia</h3>
+    <label for="nombreUso">Tu nombre (para saludarte)</label>
+    <input id="nombreUso" value="${esc(ajustes.nombre)}">
+    <label for="temaSel">Tema</label>
+    <select id="temaSel">${opciones({ automatico: 'Automático (según el sistema)', claro: 'Claro', oscuro: 'Oscuro' }, ajustes.tema)}</select>
+    <div class="fila" style="margin-top:10px"><button type="button" class="primario" data-accion="guardarPreferencias">Guardar</button></div>
   </div>
   <div class="card">
     <h3>Inteligencia artificial (Gemini, opcional)</h3>
@@ -1781,23 +1790,14 @@ function vistaAjustes() {
 }
 
 /* ===================== Ajustes: acciones ===================== */
-function guardarClientId() {
-  const v = ($('#clientId').value || '').trim();
-  if (v && !/\.apps\.googleusercontent\.com$/.test(v)) {
-    toast('Ese Client ID no parece válido (debe terminar en .apps.googleusercontent.com)');
-    return;
-  }
-  if (v !== ajustes.clientId) {
-    ajustes.clientId = v;
-    ajustes.conectado = false;
-    ajustes.token = null;
-    accessToken = null;
-    tokenVence = 0;
-    tokenClient = null;
-    guardarAjustes();
-  }
-  toast(v ? 'Client ID guardado' : 'Client ID borrado');
+function guardarPreferencias() {
+  ajustes.nombre = ($('#nombreUso').value || '').trim().slice(0, 40);
+  const t = $('#temaSel').value;
+  ajustes.tema = ['automatico', 'claro', 'oscuro'].includes(t) ? t : 'automatico';
+  guardarAjustes();
+  aplicarTema();
   renderTodo();
+  toast('Preferencias guardadas');
 }
 
 function leerConfigIAForm() {
@@ -1883,7 +1883,7 @@ const ACCIONES = {
   cerrarResumen: () => { resumenIA = null; renderVista(); },
   cerrarModal: () => cerrarModal(),
   cerrarPrevia: () => { $('#previa').innerHTML = ''; },
-  guardarClientId: () => guardarClientId(),
+  guardarPreferencias: () => guardarPreferencias(),
   conectar: () => pedirSesion('consent'),
   renovar: () => pedirSesion(''),
   desconectar: () => desconectar(),
@@ -1959,6 +1959,7 @@ window.addEventListener('offline', () => renderEstado());
 datos = cargarDatos();
 ajustes = cargarAjustes();
 ia = cargarConfigIA();
+aplicarTema();
 if (ajustes.token && ajustes.token.vence > Date.now()) {
   accessToken = ajustes.token.valor;
   tokenVence = ajustes.token.vence;
@@ -1967,6 +1968,14 @@ if (ajustes.token && ajustes.token.vence > Date.now()) {
   ajustes.token = null;
 }
 renderTodo();
+/* Accesos directos del manifest (mantener el ícono de la app): ?accion=nueva o ?accion=proximas */
+const accionInicio = new URLSearchParams(location.search).get('accion');
+if (accionInicio) {
+  history.replaceState(null, '', location.pathname);
+  vista = 'tareas';
+  if (accionInicio === 'proximas') { filtro = 'proximas'; renderTodo(); }
+  if (accionInicio === 'nueva') { renderTodo(); abrirTarea(null); }
+}
 window.addEventListener('load', () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (ajustes.conectado && !tokenValido()) renovarSilencioso();
