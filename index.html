@@ -46,6 +46,7 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 10px;flex-wrap:wrap}
 .top h1{font-size:22px;margin:0}
 .captura{margin-bottom:12px}
+.adj{margin:8px 0;padding:10px}
 .captura textarea{min-height:46px;resize:vertical}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border-radius:999px;padding:6px 12px;font-size:14px}
@@ -129,7 +130,7 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
       <form id="formCaptura" class="fila">
         <textarea id="inputCaptura" rows="1" autocomplete="off" placeholder="Ej: mañana 16:30 llamar al taller #auto" aria-label="Carga rápida" style="flex:1 1 100%"></textarea>
         <div class="fila" style="justify-content:flex-end;flex:1 1 100%">
-          <button type="button" data-accion="iaCaptura">Interpretar con IA</button>
+          <button type="button" id="btnDictar" data-accion="dictar">🎤 Dictar</button>
           <button class="primario" type="submit">Analizar</button>
         </div>
       </form>
@@ -344,6 +345,7 @@ function normalizarDatos(o) {
     notes: String(p.notes || ''),
     color: colorValido(p.color),
     status: esClave(ESTADOS_PROY, p.status) ? p.status : 'activo',
+    adjuntos: sanitizarAdjuntos(p.adjuntos),
     deleted: !!p.deleted
   }));
   base.notes = lista(o.notes).map(n => ({
@@ -666,7 +668,8 @@ async function sincronizar({ manual = false } = {}) {
     else toast('No se pudo sincronizar: ' + (e instanceof TypeError ? 'sin conexión a internet' : e.message));
   } finally {
     sincronizando = false;
-    renderBanner(); renderEstado(); renderVista();
+    renderBanner(); renderEstado();
+    if (!modalActual) renderVista(); /* no volver a dibujar mientras hay un formulario abierto */
     if (syncPendiente) { syncPendiente = false; programarSync(500); }
   }
 }
@@ -689,7 +692,7 @@ function guardarTarea(cambios, id = null, extra = {}) {
 function guardarProyecto(d, id = null) {
   let p = id ? datos.projects.find(x => x.id === id) : null;
   if (!p) {
-    p = nuevoItem({ notes: '', color: COLORES_PROYECTO[0], status: 'activo' });
+    p = nuevoItem({ notes: '', color: COLORES_PROYECTO[0], status: 'activo', adjuntos: [] });
     datos.projects.push(p);
   }
   marcar(p, d);
@@ -913,7 +916,28 @@ function borrarProyecto(id) {
 function onCaptura() {
   const txt = $('#inputCaptura').value.trim();
   if (!txt) return;
+  /* Con API key la IA interpreta por defecto; sin key, o si falla, se usa el parser local */
+  if (ia.apiKey) { iaCaptura(); return; }
   mostrarPrevia(parsearCaptura(txt));
+}
+let reconocimiento = null;
+function dictar() {
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) { toast('Este navegador no permite dictar. Probá con Chrome (Android) o Safari (iPhone).'); return; }
+  if (reconocimiento) { reconocimiento.stop(); return; }
+  const r = new Rec();
+  reconocimiento = r;
+  r.lang = 'es-AR'; r.interimResults = false; r.maxAlternatives = 1;
+  const btn = $('#btnDictar'); if (btn) btn.textContent = '⏹ Escuchando…';
+  r.onresult = e => {
+    const txt = Array.from(e.results).map(x => x[0].transcript).join(' ').trim();
+    if (!txt) return;
+    $('#inputCaptura').value = txt;
+    onCaptura();
+  };
+  r.onerror = e => toast(e.error === 'not-allowed' ? 'Dale permiso al micrófono para dictar.' : 'No te escuché bien. Probá de nuevo.');
+  r.onend = () => { reconocimiento = null; const b = $('#btnDictar'); if (b) b.textContent = '🎤 Dictar'; };
+  r.start();
 }
 function mostrarPrevia(p) {
   const proyectos = datos.projects.filter(x => !x.deleted);
@@ -1533,8 +1557,9 @@ function abrirProyecto(id = null) {
       </div>
     </div>
   </form>
-  ${p ? seccionTareasProyecto(p) : '<p class="ayuda">Guardá el proyecto para vincularle tareas.</p>'}`;
+  ${p ? seccionTareasProyecto(p) + seccionAdjuntosProyecto(p) : '<p class="ayuda">Guardá el proyecto para vincularle tareas.</p>'}`;
   abrirModal('proyecto', p ? p.id : null, p ? 'Editar proyecto' : 'Nuevo proyecto', html);
+  if (p) cargarMediaAdjuntos(p);
 }
 
 function seccionTareasProyecto(p) {
@@ -1568,6 +1593,209 @@ function seccionTareasProyecto(p) {
   <div class="fila" style="margin-top:14px">
     <button type="button" data-accion="iaPasos" data-id="${p.id}">Sugerir pasos con IA</button>
   </div>`;
+}
+
+/* ===================== Adjuntos de proyectos =====================
+   Checklists y enlaces viven en los datos (se sincronizan como el resto).
+   Imágenes y audios se suben a Google Drive; acá solo se guarda su id. */
+const TIPOS_ADJ = { checklist: 'Checklist', imagen: 'Imagen', audio: 'Audio', enlace: 'Enlace' };
+const mediaCache = new Map();
+let grabadora = null;
+let fragmentos = [];
+
+function sanitizarAdjuntos(a) {
+  if (!Array.isArray(a)) return [];
+  return a.filter(x => x && typeof x.id === 'string' && esClave(TIPOS_ADJ, x.tipo)).map(x => ({
+    ...x,
+    titulo: String(x.titulo || '').slice(0, 200),
+    url: typeof x.url === 'string' && /^https?:\/\//i.test(x.url) ? x.url : undefined,
+    driveId: typeof x.driveId === 'string' ? x.driveId : null,
+    items: Array.isArray(x.items) ? x.items.filter(i => i && typeof i.id === 'string').map(i => ({ id: i.id, texto: String(i.texto || '').slice(0, 300), hecho: !!i.hecho })) : []
+  }));
+}
+const adjuntosDe = p => (p && Array.isArray(p.adjuntos) ? p.adjuntos : []);
+
+/* Aplica un cambio sobre una copia de los adjuntos, guarda y vuelve a dibujar el proyecto */
+function cambiarAdjuntos(pid, fn) {
+  autoguardarProyecto();
+  const p = datos.projects.find(x => x.id === pid && !x.deleted);
+  if (!p) return;
+  const lista = adjuntosDe(p).map(a => ({ ...a, items: Array.isArray(a.items) ? a.items.map(i => ({ ...i })) : a.items }));
+  fn(lista);
+  guardarProyecto({ adjuntos: lista }, pid);
+  abrirProyecto(pid);
+}
+
+function seccionAdjuntosProyecto(p) {
+  const bloques = adjuntosDe(p).map(a => {
+    const cab = `<div class="fila entre"><strong>${esc(a.titulo || TIPOS_ADJ[a.tipo])}</strong><button class="chico peligro" type="button" data-accion="adjBorrar" data-id="${a.id}" data-proy="${p.id}">Quitar</button></div>`;
+    if (a.tipo === 'checklist') {
+      const items = (a.items || []).map(i => `
+        <div class="fila-mini">
+          <input type="checkbox" data-accion="adjCheck" data-id="${a.id}" data-item="${i.id}" data-proy="${p.id}" ${i.hecho ? 'checked' : ''}>
+          <span class="${i.hecho ? 'tachado' : ''}" style="flex:1">${esc(i.texto)}</span>
+          <button class="chico" type="button" data-accion="adjBorrarItem" data-id="${a.id}" data-item="${i.id}" data-proy="${p.id}" aria-label="Borrar ítem">×</button>
+        </div>`).join('');
+      return `<div class="card adj">${cab}${items || '<div class="ayuda">Sin ítems todavía.</div>'}
+        <div class="fila" style="margin-top:6px"><input id="adjTexto-${a.id}" placeholder="Nuevo ítem" style="flex:1"><button class="chico" type="button" data-accion="adjAgregarItem" data-id="${a.id}" data-proy="${p.id}">Agregar</button></div></div>`;
+    }
+    if (a.tipo === 'enlace') return `<div class="card adj">${cab}<a href="${esc(a.url || '#')}" target="_blank" rel="noopener noreferrer">${esc(a.url || '')}</a></div>`;
+    return `<div class="card adj" data-adj="${a.id}">${cab}${a.driveId ? '<p class="ayuda">Cargando…</p>' : '<p class="ayuda">Archivo no disponible.</p>'}</div>`;
+  }).join('');
+  return `
+  <hr style="border:none;border-top:1px solid var(--borde);margin:16px 0">
+  <h3>Adjuntos</h3>
+  ${bloques || '<div class="ayuda">Todavía no hay adjuntos.</div>'}
+  <div class="fila" style="margin-top:8px">
+    <button type="button" data-accion="adjNuevoChecklist" data-id="${p.id}">+ Checklist</button>
+    <button type="button" data-accion="adjNuevoEnlace" data-id="${p.id}">+ Enlace</button>
+    <button type="button" data-accion="adjSubir" data-id="${p.id}" data-tipo="imagen">+ Imagen</button>
+    <button type="button" data-accion="adjSubir" data-id="${p.id}" data-tipo="audio">+ Audio</button>
+    <button type="button" data-accion="adjGrabar" data-id="${p.id}">${grabadora ? '⏹ Detener grabación' : '🎙 Grabar audio'}</button>
+  </div>
+  <p class="ayuda">Las imágenes y audios se guardan en tu Google Drive; necesitás conexión y sesión de Google para subirlos o verlos.</p>`;
+}
+
+function nuevoEnlace(pid) {
+  const url = (prompt('Pegá el enlace (tiene que empezar con https://)') || '').trim();
+  if (!url) return;
+  if (!/^https?:\/\//i.test(url)) { toast('El enlace tiene que empezar con https://'); return; }
+  cambiarAdjuntos(pid, l => l.push({ id: uid(), tipo: 'enlace', titulo: url.slice(0, 80), url, creado: ahoraIso() }));
+}
+
+function agregarItemAdjunto(pid, aid) {
+  const campo = $(`#adjTexto-${aid}`);
+  const texto = campo ? campo.value.trim() : '';
+  if (!texto) { toast('Escribí el texto del ítem'); return; }
+  cambiarAdjuntos(pid, l => { const a = l.find(x => x.id === aid); if (a) a.items.push({ id: uid(), texto: texto.slice(0, 300), hecho: false }); });
+}
+
+function cambiarItem(pid, aid, iid, modo) {
+  cambiarAdjuntos(pid, l => {
+    const a = l.find(x => x.id === aid);
+    if (!a || !Array.isArray(a.items)) return;
+    if (modo === 'borrar') a.items = a.items.filter(i => i.id !== iid);
+    else { const it = a.items.find(i => i.id === iid); if (it) it.hecho = !it.hecho; }
+  });
+}
+
+function quitarAdjunto(pid, aid) {
+  if (!confirm('¿Quitar este adjunto del proyecto?')) return;
+  const a = adjuntosDe(datos.projects.find(x => x.id === pid && !x.deleted)).find(x => x.id === aid);
+  cambiarAdjuntos(pid, l => { const i = l.findIndex(x => x.id === aid); if (i >= 0) l.splice(i, 1); });
+  if (a && a.driveId && tokenValido()) enviarAPapelera(a.driveId).catch(() => {});
+}
+
+/* Sube un blob a Drive (sin nombre) y después le pone el nombre */
+async function subirADrive(blob, nombre) {
+  const res = await gfetch(`${URL_SUBIDA}?uploadType=media&fields=id`, {
+    method: 'POST', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob
+  });
+  const { id } = await res.json();
+  await gfetch(`${URL_DRIVE}/${id}?fields=id`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre })
+  });
+  return id;
+}
+
+async function agregarAdjuntoMedia(pid, tipo, blob, nombre, titulo) {
+  if (!navigator.onLine || !tokenValido()) { toast('Para subir un archivo necesitás conexión y la sesión de Google activa.'); return; }
+  toast('Subiendo archivo…');
+  try {
+    const driveId = await subirADrive(blob, nombre);
+    cambiarAdjuntos(pid, l => l.push({ id: uid(), tipo, titulo, driveId, mime: blob.type || '', creado: ahoraIso() }));
+    toast('Adjunto guardado');
+  } catch (e) {
+    toast(e instanceof ErrorSesion ? 'La sesión de Google venció. Renová la sesión y volvé a subir el archivo.' : 'No pude subir el archivo: ' + e.message);
+  }
+}
+
+/* Reduce la imagen a 1280 px de lado mayor y la guarda como JPEG 80 %: pesa mucho menos en Drive */
+async function comprimirImagen(file) {
+  const img = await new Promise((ok, no) => {
+    const u = URL.createObjectURL(file);
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => no(new Error('No se pudo leer la imagen'));
+    i.src = u;
+  });
+  const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * escala);
+  c.height = Math.round(img.height * escala);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.8));
+}
+
+function elegirArchivo(pid, tipo) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = tipo === 'imagen' ? 'image/*' : 'audio/*';
+  inp.onchange = async () => {
+    const f = inp.files[0];
+    if (!f) return;
+    if (tipo === 'imagen') {
+      toast('Preparando imagen…');
+      try {
+        const blob = await comprimirImagen(f);
+        await agregarAdjuntoMedia(pid, 'imagen', blob, `imagen-${Date.now()}.jpg`, f.name.slice(0, 80));
+      } catch (e) { toast('No pude procesar la imagen.'); }
+    } else {
+      await agregarAdjuntoMedia(pid, 'audio', f, `audio-${Date.now()}-${f.name}`.replace(/[^\w.-]/g, '_'), f.name.slice(0, 80));
+    }
+  };
+  inp.click();
+}
+
+async function grabarAudio(pid) {
+  if (grabadora) { grabadora.stop(); return; }
+  if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') { toast('Este navegador no permite grabar audio. Usá "+ Audio" para subir un archivo.'); return; }
+  let flujo;
+  try { flujo = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast('Dale permiso al micrófono para grabar.'); return; }
+  fragmentos = [];
+  const rec = new MediaRecorder(flujo);
+  grabadora = rec;
+  rec.ondataavailable = e => { if (e.data && e.data.size) fragmentos.push(e.data); };
+  rec.onstop = () => {
+    flujo.getTracks().forEach(t => t.stop());
+    grabadora = null;
+    const tipo = rec.mimeType || 'audio/webm';
+    const ext = tipo.includes('mp4') ? 'm4a' : 'webm';
+    const btn = $('[data-accion="adjGrabar"]'); if (btn) btn.textContent = '🎙 Grabar audio';
+    agregarAdjuntoMedia(pid, 'audio', new Blob(fragmentos, { type: tipo }), `audio-${Date.now()}.${ext}`, 'Grabación ' + fechaHoraTxt(ahoraIso()));
+  };
+  rec.start();
+  const btn = $('[data-accion="adjGrabar"]'); if (btn) btn.textContent = '⏹ Detener grabación';
+  toast('Grabando… tocá "Detener grabación" para terminar');
+}
+
+/* Carga las imágenes y audios desde Drive con la sesión activa, usando una caché en memoria */
+async function cargarMediaAdjuntos(p) {
+  for (const a of adjuntosDe(p)) {
+    if (a.tipo !== 'imagen' && a.tipo !== 'audio') continue;
+    const cont = $(`#modalCuerpo [data-adj="${a.id}"]`);
+    if (!cont || !a.driveId) continue;
+    const aviso = cont.querySelector('p.ayuda');
+    if (!aviso) continue;
+    if (!navigator.onLine || !tokenValido()) { aviso.textContent = 'Conectate y renová la sesión de Google para ver este archivo.'; continue; }
+    try {
+      let url = mediaCache.get(a.driveId);
+      if (!url) {
+        const res = await gfetch(`${URL_DRIVE}/${a.driveId}?alt=media`);
+        url = URL.createObjectURL(await res.blob());
+        mediaCache.set(a.driveId, url);
+      }
+      const actual = $(`#modalCuerpo [data-adj="${a.id}"]`);
+      if (!actual) continue; /* se cerró el modal mientras cargaba */
+      const aviso2 = actual.querySelector('p.ayuda');
+      if (aviso2) aviso2.outerHTML = a.tipo === 'imagen'
+        ? `<img src="${url}" alt="${esc(a.titulo)}" style="max-width:100%;border-radius:8px">`
+        : `<audio controls src="${url}" style="width:100%"></audio>`;
+    } catch (e) {
+      aviso.textContent = e instanceof ErrorSesion ? 'Renová la sesión de Google para ver este archivo.' : 'No pude cargar este archivo.';
+    }
+  }
 }
 
 function abrirPostit(id) {
@@ -1622,10 +1850,12 @@ function renderNav() {
   $('#navInferior').innerHTML = botones('tab');
 }
 function renderVista() {
+  const y = window.scrollY; /* conservar la posición: no saltar al inicio al sincronizar */
   $('#tituloVista').textContent = Object.fromEntries(SECCIONES)[vista];
   const vistas = { tareas: vistaTareas, proyectos: vistaProyectos, postits: vistaPostits, ajustes: vistaAjustes };
   $('#vista').innerHTML = vistas[vista]();
   if (vista === 'postits') renderListaPostits();
+  window.scrollTo(0, y);
 }
 function renderTodo() { renderNav(); renderBanner(); renderEstado(); renderVista(); }
 
@@ -1878,7 +2108,16 @@ const ACCIONES = {
   borrarPostit: el => { if (confirm('¿Borrar este post-it?')) borrarPostit(el.dataset.id); },
   iaPostits: () => iaPostits(),
   iaCaptura: () => iaCaptura(),
-  parserLocal: () => { if (modalActual) cerrarModal(); onCaptura(); },
+  parserLocal: () => { if (modalActual) cerrarModal(); const t = $('#inputCaptura').value.trim(); if (t) mostrarPrevia(parsearCaptura(t)); },
+  dictar: () => dictar(),
+  adjNuevoChecklist: el => cambiarAdjuntos(el.dataset.id, l => l.push({ id: uid(), tipo: 'checklist', titulo: 'Checklist', items: [], creado: ahoraIso() })),
+  adjNuevoEnlace: el => nuevoEnlace(el.dataset.id),
+  adjSubir: el => elegirArchivo(el.dataset.id, el.dataset.tipo),
+  adjGrabar: el => grabarAudio(el.dataset.id),
+  adjAgregarItem: el => agregarItemAdjunto(el.dataset.proy, el.dataset.id),
+  adjCheck: el => cambiarItem(el.dataset.proy, el.dataset.id, el.dataset.item, 'marcar'),
+  adjBorrarItem: el => cambiarItem(el.dataset.proy, el.dataset.id, el.dataset.item, 'borrar'),
+  adjBorrar: el => quitarAdjunto(el.dataset.proy, el.dataset.id),
   iaResumen: () => iaResumen(),
   cerrarResumen: () => { resumenIA = null; renderVista(); },
   cerrarModal: () => cerrarModal(),
