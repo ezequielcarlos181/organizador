@@ -32,6 +32,7 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
 .entre{justify-content:space-between}
 .grow{flex:1}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .card{background:var(--card);border:1px solid var(--borde);border-radius:14px;box-shadow:var(--sombra);padding:14px;margin-bottom:14px}
 .card h3{margin:0 0 6px}
 .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
@@ -44,7 +45,7 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 10px;flex-wrap:wrap}
 .top h1{font-size:22px;margin:0}
 .captura{margin-bottom:12px}
-.captura input{flex:1}
+.captura textarea{min-height:46px;resize:vertical}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border-radius:999px;padding:6px 12px;font-size:14px}
 .chip.activo{background:var(--texto);color:var(--bg);border-color:var(--texto)}
@@ -89,6 +90,8 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
 .acciones{margin-top:16px}
 .lista-mini .fila-mini{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--borde)}
 .lista-mini .fila-mini span{flex:1;min-width:0;word-break:break-word}
+.ia-item{margin-bottom:10px}
+.resumen-ia ul{margin:4px 0 8px;padding-left:20px}
 .barra-inferior{display:none}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 .modal.oculto{display:none}
@@ -106,6 +109,7 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
   .tab{flex:1;border:none;border-radius:0;background:none;padding:12px 4px;font-size:13px;color:var(--texto2)}
   .tab.activo{color:var(--acento);font-weight:600}
   #toast{bottom:88px}
+  .grid-3{grid-template-columns:1fr 1fr}
 }
 @media (min-width:900px){
   .modal{align-items:center}
@@ -122,8 +126,11 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
   <div class="contenido">
     <section class="card captura">
       <form id="formCaptura" class="fila">
-        <input id="inputCaptura" type="text" autocomplete="off" placeholder="Ej: mañana 16:30 llamar al taller #auto" aria-label="Carga rápida">
-        <button class="primario" type="submit">Analizar</button>
+        <textarea id="inputCaptura" rows="1" autocomplete="off" placeholder="Ej: mañana 16:30 llamar al taller #auto" aria-label="Carga rápida" style="flex:1 1 100%"></textarea>
+        <div class="fila" style="justify-content:flex-end;flex:1 1 100%">
+          <button type="button" data-accion="iaCaptura">Interpretar con IA</button>
+          <button class="primario" type="submit">Analizar</button>
+        </div>
       </form>
       <div id="previa"></div>
     </section>
@@ -155,12 +162,18 @@ label{display:block;font-size:13px;color:var(--texto2);margin:10px 0 4px}
 const SCHEMA = 1;
 const CLAVE_DATOS = 'mi-organizador-datos';
 const CLAVE_AJUSTES = 'mi-organizador-ajustes';
+const CLAVE_IA = 'mi-organizador-ia';
 const NOMBRE_ARCHIVO = 'mi-organizador-datos.json';
 const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events';
 const URL_DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const URL_SUBIDA = 'https://www.googleapis.com/upload/drive/v3/files';
 const URL_EVENTOS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-const MIN_EVENTO = 30;
+const URL_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const MODELO_DEFECTO = 'gemini-3.5-flash-lite';
+const MODELOS_SUGERIDOS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+const CLIENT_ID_DEFECTO = '827760570029-vi00s4sujg9rnd5vqj96jo7p4pudhk1k.apps.googleusercontent.com';
+const DURACION_DEFECTO = 30;
+const RENOVAR_ANTES_MS = 5 * 60 * 1000;
 const ZONA_DEFECTO = 'America/Argentina/Cordoba';
 const ZONA = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ZONA_DEFECTO; } catch (e) { return ZONA_DEFECTO; } })();
 const COLORES_POSTIT = { amarillo: '#fff3a3', verde: '#c9f3c4', celeste: '#bfe6fb', rosa: '#ffc6dc', gris: '#dfe2e6' };
@@ -172,11 +185,13 @@ const RANGO_PRIO = { alta: 0, media: 1, baja: 2 };
 const SECCIONES = [['tareas', 'Tareas'], ['proyectos', 'Proyectos'], ['postits', 'Post-its'], ['ajustes', 'Ajustes']];
 const FILTROS = [['hoy', 'Hoy'], ['proximas', 'Próximas'], ['sin', 'Sin fecha'], ['completadas', 'Completadas']];
 const NOMBRE_COLOR = { amarillo: 'Amarillo', verde: 'Verde', celeste: 'Celeste', rosa: 'Rosa', gris: 'Gris' };
+const DIAS_TXT = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 const esClave = (mapa, k) => Object.prototype.hasOwnProperty.call(mapa, k);
 const opciones = (mapa, sel) => Object.entries(mapa).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
 const colorRadios = (sel, nombre) => Object.entries(COLORES_POSTIT).map(([k, v]) => `<label class="swatch" title="${NOMBRE_COLOR[k]}"><input type="radio" name="${nombre}" value="${k}" ${k === sel ? 'checked' : ''}><span style="background:${v}"></span></label>`).join('');
 const parseTags = s => [...new Set(String(s || '').split(/[\s,#]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 /* ===================== Utilidades ===================== */
 const $ = s => document.querySelector(s);
@@ -185,6 +200,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now().to
 const ahoraIso = () => new Date().toISOString();
 const fechaCorta = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 const fechaHoraTxt = iso => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fechaHoraLegible = d => `${DIAS_TXT[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 let timerToast = null;
 function toast(msg) {
@@ -192,10 +208,10 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('visible');
   clearTimeout(timerToast);
-  timerToast = setTimeout(() => el.classList.remove('visible'), 3800);
+  timerToast = setTimeout(() => el.classList.remove('visible'), 4200);
 }
 
-/* ===================== Fechas y parser de carga rápida ===================== */
+/* ===================== Fechas y parser local de carga rápida ===================== */
 /* PARSER-START */
 const DIAS_SEMANA = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
 const MESES = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
@@ -276,17 +292,25 @@ function parsearCaptura(original, ref = new Date()) {
 /* ===================== Estado ===================== */
 let datos = null;
 let ajustes = null;
+let ia = null;
 let vista = 'tareas';
 let filtro = 'hoy';
 let busquedaPostit = '';
 let modalActual = null;
+let iaSugerencias = null;
+let resumenIA = null;
 let tokenClient = null;
 let accessToken = null;
 let tokenVence = 0;
+let renovando = false;
+let ultimaSilenciosa = false;
+let renovacionFallida = false;
+let timerRenovar = null;
 let sincronizando = false;
 let syncPendiente = false;
 let timerSync = null;
 class ErrorSesion extends Error {}
+class ErrorIA extends Error {}
 
 /* ===================== Almacenamiento local ===================== */
 const validItem = x => x && typeof x === 'object' && /^[\w.-]{1,100}$/.test(String(x.id)) && typeof x.updatedAt === 'string';
@@ -304,6 +328,7 @@ function normalizarDatos(o) {
     notes: String(t.notes || ''),
     due: /^\d{4}-\d{2}-\d{2}$/.test(t.due) ? t.due : null,
     time: /^\d{2}:\d{2}$/.test(t.time) ? t.time : null,
+    durationMin: Number.isInteger(t.durationMin) && t.durationMin >= 5 && t.durationMin <= 1440 ? t.durationMin : DURACION_DEFECTO,
     priority: esClave(PRIORIDADES, t.priority) ? t.priority : 'media',
     projectId: typeof t.projectId === 'string' ? t.projectId : null,
     tags: Array.isArray(t.tags) ? t.tags.map(String) : [],
@@ -343,14 +368,27 @@ function guardarDatos() {
 function cargarAjustes() {
   let a = {};
   try { a = JSON.parse(localStorage.getItem(CLAVE_AJUSTES)) || {}; } catch (e) { a = {}; }
+  const tok = a.token && typeof a.token.valor === 'string' && typeof a.token.vence === 'number' ? a.token : null;
   return {
-    clientId: typeof a.clientId === 'string' ? a.clientId : '',
+    clientId: typeof a.clientId === 'string' && a.clientId ? a.clientId : CLIENT_ID_DEFECTO,
     conectado: !!a.conectado,
     ultimaSync: typeof a.ultimaSync === 'string' ? a.ultimaSync : null,
-    pendientesCal: (a.pendientesCal && typeof a.pendientesCal === 'object') ? a.pendientesCal : {}
+    pendientesCal: (a.pendientesCal && typeof a.pendientesCal === 'object') ? a.pendientesCal : {},
+    token: tok
   };
 }
 function guardarAjustes() { localStorage.setItem(CLAVE_AJUSTES, JSON.stringify(ajustes)); }
+
+/* Configuración de IA: vive solo en localStorage, nunca se exporta ni se sincroniza. */
+function cargarConfigIA() {
+  let a = {};
+  try { a = JSON.parse(localStorage.getItem(CLAVE_IA)) || {}; } catch (e) { a = {}; }
+  return {
+    apiKey: typeof a.apiKey === 'string' ? a.apiKey.trim() : '',
+    modelo: typeof a.modelo === 'string' && a.modelo.trim() ? a.modelo.trim() : MODELO_DEFECTO
+  };
+}
+function guardarConfigIA() { localStorage.setItem(CLAVE_IA, JSON.stringify(ia)); }
 
 /* Ítems: cada cambio actualiza updatedAt; los borrados son tombstones (deleted: true). */
 function nuevoItem(extra) { const t = ahoraIso(); return { id: uid(), createdAt: t, updatedAt: t, deleted: false, ...extra }; }
@@ -379,7 +417,15 @@ function fusionarDatos(local, remoto) {
 /* ===================== Google: sesión OAuth ===================== */
 const tokenValido = () => !!accessToken && Date.now() < tokenVence;
 
-function marcarSesionVencida() { accessToken = null; tokenVence = 0; renderBanner(); renderEstado(); }
+function marcarSesionVencida() {
+  accessToken = null;
+  tokenVence = 0;
+  ajustes.token = null;
+  guardarAjustes();
+  renderBanner();
+  renderEstado();
+  renovarSilencioso();
+}
 
 async function gfetch(url, opts = {}, permitidos = []) {
   if (!tokenValido()) { marcarSesionVencida(); throw new ErrorSesion('Sesión vencida'); }
@@ -400,23 +446,61 @@ function crearTokenClient() {
     client_id: ajustes.clientId,
     scope: SCOPES,
     callback: onToken,
-    error_callback: () => { toast('No se completó el inicio de sesión con Google.'); renderEstado(); }
+    error_callback: () => {
+      renovando = false;
+      renovacionFallida = true;
+      if (!ultimaSilenciosa) toast('No se completó el inicio de sesión con Google.');
+      renderBanner();
+      renderEstado();
+    }
   });
   return tokenClient;
 }
 
 function onToken(resp) {
-  if (resp.error) { toast('Google: ' + (resp.error_description || resp.error)); renderEstado(); return; }
+  renovando = false;
+  if (resp.error) {
+    renovacionFallida = true;
+    if (!ultimaSilenciosa) toast('Google: ' + (resp.error_description || resp.error));
+    renderBanner();
+    renderEstado();
+    return;
+  }
   accessToken = resp.access_token;
   tokenVence = Date.now() + ((Number(resp.expires_in) || 3600) - 60) * 1000;
+  renovacionFallida = false;
   ajustes.conectado = true;
+  ajustes.token = { valor: accessToken, vence: tokenVence };
   guardarAjustes();
-  toast('Sesión de Google activa');
+  programarRenovacion();
   renderTodo();
   programarSync(200);
 }
 
+/* Renovación en segundo plano: prompt "none" no abre ventanas. Si el navegador lo bloquea, queda el botón del banner. */
+function renovarSilencioso() {
+  if (!ajustes.conectado || !ajustes.clientId || renovando) return;
+  renovando = true;
+  ultimaSilenciosa = true;
+  try {
+    if (!tokenClient) crearTokenClient();
+    tokenClient.requestAccessToken({ prompt: 'none' });
+  } catch (e) {
+    renovando = false;
+    renovacionFallida = true;
+    renderBanner();
+  }
+}
+
+function programarRenovacion() {
+  clearTimeout(timerRenovar);
+  if (!tokenVence) return;
+  const ms = Math.max(tokenVence - Date.now() - RENOVAR_ANTES_MS, 10000);
+  timerRenovar = setTimeout(renovarSilencioso, ms);
+}
+
 function pedirSesion(prompt) {
+  ultimaSilenciosa = false;
   try {
     if (!tokenClient) crearTokenClient();
     tokenClient.requestAccessToken({ prompt });
@@ -428,8 +512,10 @@ function desconectar() {
   tokenVence = 0;
   tokenClient = null;
   ajustes.conectado = false;
+  ajustes.token = null;
   guardarAjustes();
   clearTimeout(timerSync);
+  clearTimeout(timerRenovar);
   toast('Desconectado. Tus datos siguen en este dispositivo.');
   renderTodo();
 }
@@ -475,7 +561,7 @@ function eventoDeTarea(t) {
   const [y, m, d] = t.due.split('-').map(Number);
   const [hh, mm] = (t.time || '09:00').split(':').map(Number);
   const inicio = new Date(y, m - 1, d, hh, mm);
-  const fin = new Date(inicio.getTime() + MIN_EVENTO * 60000);
+  const fin = new Date(inicio.getTime() + (t.durationMin || DURACION_DEFECTO) * 60000);
   return {
     summary: t.title,
     description: [t.notes, 'Creado desde Mi organizador'].filter(Boolean).join('\n\n'),
@@ -529,7 +615,8 @@ async function procesarCalendarioPendiente() {
 }
 
 /* ===================== Sincronización ===================== */
-function programarSync(ms = 3000) {
+/* Se llama después de cada cambio: espera un instante para agrupar cambios seguidos. */
+function programarSync(ms = 2000) {
   if (!tokenValido()) return;
   clearTimeout(timerSync);
   timerSync = setTimeout(() => sincronizar(), ms);
@@ -538,6 +625,7 @@ function programarSync(ms = 3000) {
 async function sincronizar({ manual = false } = {}) {
   if (!tokenValido()) {
     if (manual) toast('Renová la sesión de Google para sincronizar.');
+    renovarSilencioso();
     renderBanner(); renderEstado();
     return;
   }
@@ -557,7 +645,7 @@ async function sincronizar({ manual = false } = {}) {
     // 2) Aplicar cambios pendientes de Calendar
     const errores = await procesarCalendarioPendiente();
     guardarDatos();
-    // 3) Subir la versión fusionada (si hay duplicados de otro dispositivo, se envían a la papelera)
+    // 3) Subir la versión fusionada (duplicados de otro dispositivo van a la papelera)
     await subirArchivo(JSON.stringify(datos), archivos[0] ? archivos[0].id : null);
     for (const f of archivos.slice(1)) await enviarAPapelera(f.id);
     ajustes.ultimaSync = ahoraIso();
@@ -565,7 +653,7 @@ async function sincronizar({ manual = false } = {}) {
     if (errores.length) toast('Sincronizado con avisos de Calendar: ' + errores[0]);
     else if (manual) toast('Sincronizado');
   } catch (e) {
-    if (e instanceof ErrorSesion) toast('La sesión de Google venció. Tus cambios están guardados; tocá Renovar sesión.');
+    if (e instanceof ErrorSesion) toast('Los cambios están guardados. Se van a sincronizar cuando se renueve la sesión.');
     else toast('No se pudo sincronizar: ' + (e instanceof TypeError ? 'sin conexión a internet' : e.message));
   } finally {
     sincronizando = false;
@@ -578,7 +666,7 @@ async function sincronizar({ manual = false } = {}) {
 function guardarTarea(cambios, id = null, extra = {}) {
   let t = id ? datos.tasks.find(x => x.id === id) : null;
   if (!t) {
-    t = nuevoItem({ due: null, time: null, priority: 'media', projectId: null, completed: false, tags: [], notes: '', calendarWanted: false, googleEventId: null });
+    t = nuevoItem({ due: null, time: null, durationMin: DURACION_DEFECTO, priority: 'media', projectId: null, completed: false, tags: [], notes: '', calendarWanted: false, googleEventId: null });
     datos.tasks.push(t);
   }
   marcar(t, { ...cambios, ...extra });
@@ -609,6 +697,8 @@ function crearPostit(texto, color = 'amarillo') {
 }
 
 function tareasDeProyecto(id) { return datos.tasks.filter(t => !t.deleted && t.projectId === id); }
+const proyectosActivos = () => datos.projects.filter(p => !p.deleted && p.status === 'activo');
+const nombreProyecto = id => { const p = datos.projects.find(x => x.id === id && !x.deleted); return p ? p.name : 'sin proyecto'; };
 
 function filtrarTareas(clave) {
   const hoy = hoyIso();
@@ -632,7 +722,7 @@ function ordenarTareas(a, b) {
   return RANGO_PRIO[a.priority] - RANGO_PRIO[b.priority];
 }
 
-/* Lee el formulario de tarea. Devuelve null si hay un error (y avisa). */
+/* Lee el formulario de tarea. Devuelve el id guardado o null si hay un error (y avisa). */
 function guardarFormTarea(form) {
   const fd = new FormData(form);
   const title = String(fd.get('title') || '').trim();
@@ -649,6 +739,7 @@ function guardarFormTarea(form) {
     notes: String(fd.get('notes') || '').trim(),
     due,
     time: due ? hora : null,
+    durationMin: clamp(Number(fd.get('duracion')) || DURACION_DEFECTO, 5, 1440),
     priority: esClave(PRIORIDADES, fd.get('priority')) ? fd.get('priority') : 'media',
     projectId: fd.get('projectId') || null,
     tags: parseTags(fd.get('tags')),
@@ -702,7 +793,7 @@ function calAgendar(id) {
   if (!t) return;
   if (!t.due) { toast('Primero poné una fecha a la tarea.'); return; }
   guardarTarea({ calendarWanted: true }, id);
-  toast(tokenValido() ? 'Se agendará en Calendar al sincronizar' : 'Guardado. Renová la sesión de Google para agendarla.');
+  toast(tokenValido() ? 'Se agendará en Calendar al sincronizar' : 'Guardado. Se agendará cuando se renueve la sesión.');
   if (modalActual && modalActual.tipo === 'tarea') abrirTarea(id);
 }
 
@@ -710,7 +801,7 @@ function calQuitar(id) {
   const f = $('#fTarea');
   if (f && !guardarFormTarea(f)) return;
   guardarTarea({ calendarWanted: false }, id);
-  toast(tokenValido() ? 'Se quitará del calendario al sincronizar' : 'Guardado. Se quitará del calendario al renovar la sesión.');
+  toast(tokenValido() ? 'Se quitará del calendario al sincronizar' : 'Guardado. Se quitará del calendario cuando se renueve la sesión.');
   if (modalActual && modalActual.tipo === 'tarea') abrirTarea(id);
 }
 
@@ -733,15 +824,22 @@ function borrarPostit(id) {
   guardarDatos(); programarSync(); renderVista();
   toast('Post-it borrado');
 }
+/* Crea una tarea a partir de un post-it y borra el post-it. No renderiza: lo hace quien llama. */
+function convertirPostitEnTarea(n, titulo, notas) {
+  datos.tasks.push(nuevoItem({
+    title: titulo, notes: notas, due: null, time: null, durationMin: DURACION_DEFECTO,
+    priority: 'media', projectId: null, completed: false, tags: [], calendarWanted: false, googleEventId: null
+  }));
+  marcar(n, { deleted: true });
+}
 function postitATarea(id) {
   const n = datos.notes.find(x => x.id === id && !x.deleted);
   if (!n) return;
-  const lineas = n.text.split('\n');
-  const primera = lineas[0].trim();
+  const primera = n.text.split('\n')[0].trim();
+  const resto = n.text.split('\n').slice(1).join('\n').trim();
   const titulo = primera.slice(0, 200) || 'Tarea';
-  const notas = [primera.slice(200), ...lineas.slice(1)].filter(Boolean).join('\n').trim();
-  guardarTarea({ title: titulo, notes: notas }, null);
-  marcar(n, { deleted: true });
+  const notas = [primera.slice(200), resto].filter(Boolean).join('\n').trim();
+  convertirPostitEnTarea(n, titulo, notas);
   guardarDatos(); programarSync(); renderTodo();
   toast('Post-it convertido en tarea');
 }
@@ -802,7 +900,7 @@ function borrarProyecto(id) {
   toast('Proyecto eliminado');
 }
 
-/* ===================== Carga rápida ===================== */
+/* ===================== Carga rápida (parser local) ===================== */
 function onCaptura() {
   const txt = $('#inputCaptura').value.trim();
   if (!txt) return;
@@ -864,6 +962,483 @@ function guardarPrevia(form) {
   $('#inputCaptura').value = '';
 }
 
+/* ===================== Gemini (IA opcional) ===================== */
+function mensajeErrorGemini(status, modelo) {
+  if (status === 429) return 'Se alcanzó el límite de uso de la API (error 429). Esperá un rato o usá el parser local: tu texto no se pierde.';
+  if (status === 400) return `La solicitud no es válida. Revisá el ID del modelo («${modelo}»).`;
+  if (status === 401 || status === 403) return 'La API key no es válida o no tiene permiso para este modelo. Revisala en Ajustes.';
+  if (status === 404) return `No encuentro el modelo «${modelo}». Revisá el ID en Ajustes.`;
+  if (status >= 500) return 'Gemini tiene un problema temporal. Probá de nuevo en unos minutos.';
+  return `Gemini respondió con error ${status}.`;
+}
+
+/* Llamada directa con fetch. La clave va en el header x-goog-api-key, nunca en la URL. */
+async function llamarGemini(prompt, esquema) {
+  if (!ia.apiKey) throw new ErrorIA('Falta la API key de Gemini. Podés cargarla en Ajustes (es opcional) o usar el parser local: tu texto no se pierde.');
+  if (!navigator.onLine) throw new ErrorIA('No hay conexión a internet. Podés usar el parser local: tu texto no se pierde.');
+  const modelo = ia.modelo || MODELO_DEFECTO;
+  let res;
+  try {
+    res = await fetch(URL_GEMINI + encodeURIComponent(modelo) + ':generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ia.apiKey },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: esquema, temperature: 0.2 }
+      })
+    });
+  } catch (e) {
+    throw new ErrorIA('No se pudo conectar con Gemini. Revisá tu internet o usá el parser local: tu texto no se pierde.');
+  }
+  if (!res.ok) throw new ErrorIA(mensajeErrorGemini(res.status, modelo));
+  const j = await res.json();
+  const partes = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+  const texto = partes.map(p => p.text || '').join('');
+  try { return JSON.parse(texto); }
+  catch (e) { throw new ErrorIA('Gemini respondió algo que no pude leer. Probá de nuevo o usá el parser local.'); }
+}
+
+const ESQUEMA_OK = { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } }, required: ['ok'] };
+const ESQUEMA_ITEMS = {
+  type: 'OBJECT',
+  properties: {
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          tipo: { type: 'STRING', enum: ['tarea', 'postit', 'evento'] },
+          titulo: { type: 'STRING' },
+          notas: { type: 'STRING' },
+          fecha: { type: 'STRING', description: 'Fecha YYYY-MM-DD, o vacío si no hay' },
+          hora: { type: 'STRING', description: 'Hora HH:MM en 24 horas, o vacío si no hay' },
+          duracionMinutos: { type: 'INTEGER' },
+          prioridad: { type: 'STRING', enum: ['alta', 'media', 'baja'] },
+          proyectoId: { type: 'STRING', description: 'Id de un proyecto activo de la lista, o vacío' },
+          etiquetas: { type: 'ARRAY', items: { type: 'STRING' } },
+          color: { type: 'STRING', enum: ['amarillo', 'verde', 'celeste', 'rosa', 'gris'] }
+        },
+        required: ['tipo', 'titulo']
+      }
+    }
+  },
+  required: ['items']
+};
+const ESQUEMA_PASOS = {
+  type: 'OBJECT',
+  properties: {
+    pasos: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          titulo: { type: 'STRING' },
+          prioridad: { type: 'STRING', enum: ['alta', 'media', 'baja'] }
+        },
+        required: ['titulo']
+      }
+    }
+  },
+  required: ['pasos']
+};
+const ESQUEMA_POSTITS = {
+  type: 'OBJECT',
+  properties: {
+    duplicados: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          mantener: { type: 'STRING' },
+          borrar: { type: 'ARRAY', items: { type: 'STRING' } },
+          motivo: { type: 'STRING' }
+        },
+        required: ['mantener', 'borrar']
+      }
+    },
+    temas: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          tema: { type: 'STRING' },
+          ids: { type: 'ARRAY', items: { type: 'STRING' } }
+        },
+        required: ['tema', 'ids']
+      }
+    },
+    convertirEnTarea: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          id: { type: 'STRING' },
+          titulo: { type: 'STRING' },
+          motivo: { type: 'STRING' }
+        },
+        required: ['id', 'titulo']
+      }
+    }
+  },
+  required: ['duplicados', 'temas', 'convertirEnTarea']
+};
+const ESQUEMA_RESUMEN = {
+  type: 'OBJECT',
+  properties: {
+    resumen: { type: 'STRING' },
+    prioridades: { type: 'ARRAY', items: { type: 'STRING' } },
+    diasSobrecargados: { type: 'ARRAY', items: { type: 'STRING' } }
+  },
+  required: ['resumen', 'prioridades', 'diasSobrecargados']
+};
+
+const listaProyectosTxt = () => proyectosActivos().map(p => `${p.id}: ${p.name}`).join('\n') || '(ninguno)';
+
+/* Valida un ítem devuelto por la IA antes de mostrarlo. */
+function isoValido(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  return fechaValida(y, m, d);
+}
+function limpiarItemIA(x) {
+  const fecha = isoValido(x.fecha);
+  const hora = typeof x.hora === 'string' && /^\d{2}:\d{2}$/.test(x.hora) && Number(x.hora.slice(0, 2)) <= 23 && Number(x.hora.slice(3)) <= 59 ? x.hora : null;
+  let tipo = ['tarea', 'postit', 'evento'].includes(x.tipo) ? x.tipo : 'tarea';
+  if (tipo === 'evento' && !fecha) tipo = 'tarea';
+  const proyectoId = proyectosActivos().some(p => p.id === x.proyectoId) ? x.proyectoId : '';
+  return {
+    tipo,
+    titulo: String(x.titulo || '').trim().slice(0, 200),
+    notas: String(x.notas || '').trim(),
+    fecha,
+    hora: fecha ? hora : null,
+    duracion: clamp(Number(x.duracionMinutos) || DURACION_DEFECTO, 5, 1440),
+    prioridad: esClave(PRIORIDADES, x.prioridad) ? x.prioridad : 'media',
+    proyectoId,
+    etiquetas: Array.isArray(x.etiquetas) ? x.etiquetas.map(String) : [],
+    color: esClave(COLORES_POSTIT, x.color) ? x.color : 'amarillo',
+    agendar: tipo === 'evento' && !!fecha
+  };
+}
+
+/* ---- Carga rápida con IA ---- */
+async function iaCaptura() {
+  const txt = $('#inputCaptura').value.trim();
+  if (!txt) { toast('Escribí o pegá el texto primero'); return; }
+  toast('Interpretando con IA…');
+  const ahora = new Date();
+  const prompt = `Sos el asistente de una app personal de organización, en español de Argentina.
+Fecha y hora actual local: ${fechaHoraLegible(ahora)}. Zona horaria: ${ZONA}.
+Proyectos activos (id: nombre):
+${listaProyectosTxt()}
+
+Convertí el texto que sigue en una lista de ítems. Cada ítem es:
+- "tarea": algo para hacer, sin hora obligatoria.
+- "postit": una nota rápida, sin fecha.
+- "evento": algo con fecha y hora concretas que va al calendario.
+Reglas:
+- Calculá las fechas relativas ("mañana", "el viernes", "pasado mañana") a partir de la fecha actual.
+- fecha en formato YYYY-MM-DD y hora en HH:MM de 24 horas. Si no se indican, dejalas vacías.
+- duracionMinutos: 30 si no se indica.
+- proyectoId solo si el ítem corresponde claramente a uno de los proyectos listados; si no, vacío.
+- No inventes datos que no estén en el texto. Títulos breves.
+- Si el texto tiene varios pedidos, creá un ítem por cada uno.
+
+Texto:
+"""
+${txt}
+"""`;
+  try {
+    const r = await llamarGemini(prompt, ESQUEMA_ITEMS);
+    const items = (Array.isArray(r.items) ? r.items : []).map(limpiarItemIA).filter(i => i.titulo).slice(0, 40);
+    if (!items.length) { toast('La IA no encontró ítems en el texto. Probá con el parser local.'); return; }
+    iaSugerencias = items;
+    abrirModal('ia-captura', null, 'Sugerencias de IA', formularioItemsIA(items));
+  } catch (e) {
+    mostrarErrorIA(e.message, true);
+  }
+}
+
+function mostrarErrorIA(msg, ofrecerParserLocal) {
+  const box = ofrecerParserLocal
+    ? `<div class="banner"><span>${esc(msg)}</span><button type="button" data-accion="parserLocal">Usar parser local</button></div>`
+    : `<div class="banner"><span>${esc(msg)}</span></div>`;
+  if (modalActual && modalActual.tipo === 'ia-captura') { $('#modalCuerpo').insertAdjacentHTML('afterbegin', box); return; }
+  if (ofrecerParserLocal) $('#previa').innerHTML = box;
+  else toast(msg);
+}
+
+function formularioItemsIA(items) {
+  const proyectos = proyectosActivos();
+  const bloques = items.map((it, i) => `
+    <div class="card ia-item">
+      <label class="opcion"><input type="checkbox" name="sel-${i}" checked> <strong>Guardar este ítem</strong></label>
+      <div class="grid-2">
+        <div><label>Tipo</label><select name="tipo-${i}">${opciones({ tarea: 'Tarea', postit: 'Post-it', evento: 'Evento de calendario' }, it.tipo)}</select></div>
+        <div><label>Título</label><input name="titulo-${i}" value="${esc(it.titulo)}"></div>
+      </div>
+      <label>Notas</label>
+      <input name="notas-${i}" value="${esc(it.notas)}">
+      <div class="grid-3">
+        <div><label>Fecha</label><input name="fecha-${i}" placeholder="DD/MM/AAAA" value="${fechaCorta(it.fecha)}"></div>
+        <div><label>Hora</label><input name="hora-${i}" placeholder="HH:MM" value="${it.hora || ''}"></div>
+        <div><label>Duración (min)</label><input name="duracion-${i}" type="number" min="5" max="1440" value="${it.duracion}"></div>
+      </div>
+      <div class="grid-2">
+        <div><label>Prioridad</label><select name="prioridad-${i}">${opciones(PRIORIDADES, it.prioridad)}</select></div>
+        <div><label>Proyecto</label><select name="proyecto-${i}"><option value="">Sin proyecto</option>${proyectos.map(p => `<option value="${p.id}" ${p.id === it.proyectoId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="grid-2">
+        <div><label>Etiquetas</label><input name="etiquetas-${i}" value="${esc(it.etiquetas.join(', '))}"></div>
+        <div><label>Color (post-it)</label><select name="color-${i}">${opciones(NOMBRE_COLOR, it.color)}</select></div>
+      </div>
+      <label class="opcion"><input type="checkbox" name="agendar-${i}" ${it.agendar ? 'checked' : ''}> Agendar en Google Calendar (solo si tiene fecha)</label>
+    </div>`).join('');
+  return `
+  <form id="fIA">
+    <p class="ayuda">Revisá cada ítem. Nada se guarda ni se agenda hasta que toques <strong>Guardar seleccionados</strong>.</p>
+    ${bloques}
+    <div class="fila entre acciones">
+      <button type="button" data-accion="cerrarModal">Cancelar</button>
+      <button class="primario" type="submit">Guardar seleccionados</button>
+    </div>
+  </form>`;
+}
+
+function guardarSugerenciasIA(form) {
+  const fd = new FormData(form);
+  if (!iaSugerencias) return;
+  let contador = 0;
+  for (let i = 0; i < iaSugerencias.length; i++) {
+    if (fd.get(`sel-${i}`) !== 'on') continue;
+    const tipo = fd.get(`tipo-${i}`);
+    const titulo = String(fd.get(`titulo-${i}`) || '').trim();
+    if (!titulo) { toast(`El ítem ${i + 1} no tiene título`); return; }
+    const notas = String(fd.get(`notas-${i}`) || '').trim();
+    if (tipo === 'postit') {
+      const texto = notas ? `${titulo}\n${notas}` : titulo;
+      datos.notes.push(nuevoItem({ text: texto, color: esClave(COLORES_POSTIT, fd.get(`color-${i}`)) ? fd.get(`color-${i}`) : 'amarillo', pinned: false }));
+      contador++;
+      continue;
+    }
+    const fecha = leerFecha(fd.get(`fecha-${i}`));
+    if (fecha === false) { toast(`La fecha del ítem ${i + 1} no es válida (DD/MM/AAAA)`); return; }
+    const hora = leerHora(fd.get(`hora-${i}`));
+    if (hora === false) { toast(`La hora del ítem ${i + 1} no es válida (HH:MM)`); return; }
+    const due = fecha || (hora ? hoyIso() : null);
+    const agendar = fd.get(`agendar-${i}`) === 'on' && !!due;
+    const t = nuevoItem({
+      title: titulo,
+      notes: notas,
+      due,
+      time: due ? hora : null,
+      durationMin: clamp(Number(fd.get(`duracion-${i}`)) || DURACION_DEFECTO, 5, 1440),
+      priority: esClave(PRIORIDADES, fd.get(`prioridad-${i}`)) ? fd.get(`prioridad-${i}`) : 'media',
+      projectId: fd.get(`proyecto-${i}`) || null,
+      tags: parseTags(fd.get(`etiquetas-${i}`)),
+      completed: false,
+      calendarWanted: agendar,
+      googleEventId: null
+    });
+    datos.tasks.push(t);
+    if (agendar) marcarPendienteCal(t.id);
+    contador++;
+  }
+  if (!contador) { toast('No seleccionaste ningún ítem'); return; }
+  guardarDatos();
+  programarSync();
+  iaSugerencias = null;
+  $('#previa').innerHTML = '';
+  $('#inputCaptura').value = '';
+  cerrarModal();
+  renderTodo();
+  toast(`Guardados: ${contador} ítem(s)`);
+}
+
+/* ---- Pasos sugeridos para un proyecto ---- */
+async function iaPasos(pid) {
+  const p = datos.projects.find(x => x.id === pid && !x.deleted);
+  if (!p) return;
+  toast('Pidiendo pasos a la IA…');
+  const existentes = tareasDeProyecto(pid).map(t => t.title).join('; ') || '(ninguna)';
+  const prompt = `Sos el asistente de una app personal de organización, en español de Argentina.
+Proyecto: "${p.name}".
+Notas del proyecto: "${p.notes || '(sin notas)'}".
+Tareas que ya existen en el proyecto: ${existentes}.
+Proponé entre 4 y 8 pasos concretos y en orden para avanzar en este proyecto. Cada paso debe ser una acción clara y no repetir las tareas que ya existen.`;
+  try {
+    const r = await llamarGemini(prompt, ESQUEMA_PASOS);
+    const pasos = (Array.isArray(r.pasos) ? r.pasos : [])
+      .map(x => ({ titulo: String(x.titulo || '').trim().slice(0, 200), prioridad: esClave(PRIORIDADES, x.prioridad) ? x.prioridad : 'media' }))
+      .filter(x => x.titulo).slice(0, 8);
+    if (!pasos.length) { toast('La IA no propuso pasos. Probá de nuevo.'); return; }
+    iaSugerencias = pasos;
+    const filas = pasos.map((s, i) => `
+      <div class="card ia-item">
+        <label class="opcion"><input type="checkbox" name="sel-${i}" checked> Agregar</label>
+        <div class="grid-2">
+          <div><label>Paso</label><input name="titulo-${i}" value="${esc(s.titulo)}"></div>
+          <div><label>Prioridad</label><select name="prioridad-${i}">${opciones(PRIORIDADES, s.prioridad)}</select></div>
+        </div>
+      </div>`).join('');
+    abrirModal('ia-pasos', pid, 'Pasos sugeridos', `
+      <form id="fIAPasos">
+        <p class="ayuda">Elegí los pasos que querés agregar como tareas del proyecto. Podés editarlos antes.</p>
+        ${filas}
+        <div class="fila entre acciones">
+          <button type="button" data-accion="volverProyecto" data-id="${pid}">Volver al proyecto</button>
+          <button class="primario" type="submit">Agregar seleccionados</button>
+        </div>
+      </form>`);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+function guardarPasosIA(form, pid) {
+  const fd = new FormData(form);
+  if (!iaSugerencias) return;
+  let n = 0;
+  for (let i = 0; i < iaSugerencias.length; i++) {
+    if (fd.get(`sel-${i}`) !== 'on') continue;
+    const titulo = String(fd.get(`titulo-${i}`) || '').trim();
+    if (!titulo) continue;
+    datos.tasks.push(nuevoItem({
+      title: titulo, notes: '', due: null, time: null, durationMin: DURACION_DEFECTO,
+      priority: esClave(PRIORIDADES, fd.get(`prioridad-${i}`)) ? fd.get(`prioridad-${i}`) : 'media',
+      projectId: pid, tags: [], completed: false, calendarWanted: false, googleEventId: null
+    }));
+    n++;
+  }
+  if (!n) { toast('No seleccionaste ningún paso'); return; }
+  guardarDatos();
+  programarSync();
+  iaSugerencias = null;
+  toast(`Se agregaron ${n} paso(s) al proyecto`);
+  abrirProyecto(pid);
+  renderTodo();
+}
+
+/* ---- Ordenar post-its con IA ---- */
+async function iaPostits() {
+  const activas = datos.notes.filter(n => !n.deleted);
+  if (activas.length < 2) { toast('Necesito al menos 2 post-its para ordenarlos'); return; }
+  toast('Analizando post-its con IA…');
+  const lista = activas.map(n => `${n.id} | ${n.text.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
+  const prompt = `Sos el asistente de una app personal de organización, en español de Argentina.
+Estos son los post-its activos, en formato "id | texto":
+${lista}
+
+Analizalos y devolvé:
+- duplicados: grupos de post-its con el mismo contenido. En "mantener" va el id que conviene conservar y en "borrar" los demás.
+- temas: agrupaciones por tema, con los ids de cada grupo.
+- convertirEnTarea: los post-its que son acciones pendientes. Para cada uno, un título breve de tarea y el motivo.
+Usá solo ids de la lista. No inventes ids.`;
+  try {
+    const r = await llamarGemini(prompt, ESQUEMA_POSTITS);
+    const ids = new Set(activas.map(n => n.id));
+    const usados = new Set();
+    const duplicados = (Array.isArray(r.duplicados) ? r.duplicados : [])
+      .filter(d => ids.has(d.mantener))
+      .map(d => ({ mantener: d.mantener, borrar: (Array.isArray(d.borrar) ? d.borrar : []).filter(x => ids.has(x) && x !== d.mantener && !usados.has(x)), motivo: String(d.motivo || '') }))
+      .filter(d => d.borrar.length)
+      .map(d => { d.borrar.forEach(x => usados.add(x)); return d; });
+    const temas = (Array.isArray(r.temas) ? r.temas : [])
+      .map(t => ({ tema: String(t.tema || ''), ids: (Array.isArray(t.ids) ? t.ids : []).filter(x => ids.has(x)) }))
+      .filter(t => t.tema && t.ids.length);
+    const convertir = (Array.isArray(r.convertirEnTarea) ? r.convertirEnTarea : [])
+      .filter(c => ids.has(c.id) && String(c.titulo || '').trim())
+      .map(c => ({ id: c.id, titulo: String(c.titulo).trim().slice(0, 200), motivo: String(c.motivo || '') }));
+    iaSugerencias = { duplicados, convertir };
+    const textoDe = id => { const n = datos.notes.find(x => x.id === id); return n ? esc(n.text.slice(0, 120)) : ''; };
+    const secDup = duplicados.length
+      ? duplicados.map((d, i) => `
+        <div class="card ia-item">
+          <label class="opcion"><input type="checkbox" name="dup-${i}" checked> Borrar duplicados (conservar el primero)</label>
+          <div class="ayuda">${esc(d.motivo)}</div>
+          <ul>${d.borrar.map(x => `<li>${textoDe(x)}</li>`).join('')}</ul>
+        </div>`).join('')
+      : '<p class="ayuda">No encontré duplicados.</p>';
+    const secTemas = temas.length
+      ? `<ul>${temas.map(t => `<li><strong>${esc(t.tema)}</strong>: ${t.ids.length} post-it(s)</li>`).join('')}</ul>`
+      : '<p class="ayuda">No encontré temas para agrupar.</p>';
+    const secConv = convertir.length
+      ? convertir.map((c, i) => `
+        <div class="card ia-item">
+          <label class="opcion"><input type="checkbox" name="con-${i}" checked> Convertir en tarea: <strong>${esc(c.titulo)}</strong></label>
+          <div class="ayuda">${esc(c.motivo)}</div>
+          <div class="ayuda">Post-it original: ${textoDe(c.id)}</div>
+        </div>`).join('')
+      : '<p class="ayuda">No encontré post-its para convertir en tareas.</p>';
+    abrirModal('ia-postits', null, 'Ordenar post-its', `
+      <form id="fIAPostits">
+        <p class="ayuda">Nada cambia hasta que toques <strong>Aplicar seleccionados</strong>. Los post-its borrados quedan en la papelera de sincronización.</p>
+        <h3>Duplicados</h3>${secDup}
+        <h3>Temas</h3>${secTemas}
+        <h3>Convertir en tareas</h3>${secConv}
+        <div class="fila entre acciones">
+          <button type="button" data-accion="cerrarModal">Cancelar</button>
+          <button class="primario" type="submit">Aplicar seleccionados</button>
+        </div>
+      </form>`);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+function aplicarPostitsIA(form) {
+  const fd = new FormData(form);
+  if (!iaSugerencias) return;
+  let cambios = 0;
+  iaSugerencias.duplicados.forEach((d, i) => {
+    if (fd.get(`dup-${i}`) !== 'on') return;
+    d.borrar.forEach(id => {
+      const n = datos.notes.find(x => x.id === id && !x.deleted);
+      if (n) { marcar(n, { deleted: true }); cambios++; }
+    });
+  });
+  iaSugerencias.convertir.forEach((c, i) => {
+    if (fd.get(`con-${i}`) !== 'on') return;
+    const n = datos.notes.find(x => x.id === c.id && !x.deleted);
+    if (!n) return;
+    convertirPostitEnTarea(n, c.titulo, n.text);
+    cambios++;
+  });
+  if (!cambios) { toast('No seleccionaste ningún cambio'); return; }
+  guardarDatos();
+  programarSync();
+  iaSugerencias = null;
+  cerrarModal();
+  renderTodo();
+  toast(`Cambios aplicados: ${cambios}`);
+}
+
+/* ---- Resumen del día ---- */
+async function iaResumen() {
+  const abiertas = datos.tasks.filter(t => !t.deleted && !t.completed);
+  if (!abiertas.length) { toast('No hay tareas abiertas para resumir'); return; }
+  toast('Armando el resumen con IA…');
+  const lista = abiertas.slice(0, 200).map(t =>
+    `- ${t.title} | fecha: ${t.due || 'sin fecha'} | hora: ${t.time || '-'} | duración: ${t.durationMin} min | prioridad: ${t.priority} | proyecto: ${t.projectId ? nombreProyecto(t.projectId) : 'sin proyecto'}`
+  ).join('\n');
+  const prompt = `Sos el asistente de una app personal de organización, en español de Argentina.
+Fecha y hora actual local: ${fechaHoraLegible(new Date())}. Zona horaria: ${ZONA}.
+Proyectos activos: ${proyectosActivos().map(p => p.name).join(', ') || '(ninguno)'}.
+Tareas abiertas:
+${lista}
+
+Hacé un resumen breve para planificar el día: qué conviene priorizar hoy, y si hay días con demasiadas tareas o eventos cargados (indicá esas fechas). Solo sugerí; no propongas cambios automáticos.`;
+  try {
+    const r = await llamarGemini(prompt, ESQUEMA_RESUMEN);
+    resumenIA = {
+      resumen: String(r.resumen || '').trim(),
+      prioridades: (Array.isArray(r.prioridades) ? r.prioridades : []).map(String).slice(0, 10),
+      diasSobrecargados: (Array.isArray(r.diasSobrecargados) ? r.diasSobrecargados : []).map(String).slice(0, 10)
+    };
+    renderVista();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 /* ===================== Modal ===================== */
 function abrirModal(tipo, id, titulo, html) {
   modalActual = { tipo, id };
@@ -873,6 +1448,7 @@ function abrirModal(tipo, id, titulo, html) {
 }
 function cerrarModal() {
   modalActual = null;
+  iaSugerencias = null;
   $('#modal').classList.add('oculto');
   $('#modalCuerpo').innerHTML = '';
 }
@@ -880,7 +1456,7 @@ function cerrarModal() {
 function abrirTarea(id = null) {
   const t = id ? datos.tasks.find(x => x.id === id && !x.deleted) : null;
   if (id && !t) return;
-  const v = t || { title: '', notes: '', due: null, time: null, priority: 'media', projectId: null, completed: false, tags: [] };
+  const v = t || { title: '', notes: '', due: null, time: null, durationMin: DURACION_DEFECTO, priority: 'media', projectId: null, completed: false, tags: [] };
   const proyectos = datos.projects.filter(p => !p.deleted);
   const bloqueCal = t
     ? `<div class="bloque-cal">
@@ -899,9 +1475,10 @@ function abrirTarea(id = null) {
     <input name="title" required value="${esc(v.title)}">
     <label>Notas</label>
     <textarea name="notes">${esc(v.notes)}</textarea>
-    <div class="grid-2">
+    <div class="grid-3">
       <div><label>Fecha</label><input name="fecha" placeholder="DD/MM/AAAA" inputmode="numeric" value="${fechaCorta(v.due)}"></div>
       <div><label>Hora</label><input name="hora" placeholder="HH:MM" inputmode="numeric" value="${v.time || ''}"></div>
+      <div><label>Duración (min)</label><input name="duracion" type="number" min="5" max="1440" value="${v.durationMin || DURACION_DEFECTO}"></div>
     </div>
     <div class="grid-2">
       <div><label>Prioridad</label><select name="priority">${opciones(PRIORIDADES, v.priority)}</select></div>
@@ -978,6 +1555,9 @@ function seccionTareasProyecto(p) {
   <div class="fila">
     <input id="nuevaTareaProy" placeholder="Título de la tarea" style="flex:1">
     <button class="primario" type="button" data-accion="nuevaTareaProy" data-id="${p.id}">Agregar</button>
+  </div>
+  <div class="fila" style="margin-top:14px">
+    <button type="button" data-accion="iaPasos" data-id="${p.id}">Sugerir pasos con IA</button>
   </div>`;
 }
 
@@ -1024,7 +1604,7 @@ function renderEstado(extra) {
 }
 function renderBanner() {
   $('#bannerSesion').innerHTML = (ajustes.conectado && !tokenValido())
-    ? '<div class="banner"><span>La sesión de Google venció. Tus cambios siguen guardados en este dispositivo.</span><button class="primario" type="button" data-accion="renovar">Renovar sesión</button></div>'
+    ? '<div class="banner"><span>La sesión de Google se está renovando. Tus cambios siguen guardados en este dispositivo.</span><button class="primario" type="button" data-accion="renovar">Renovar sesión</button></div>'
     : '';
 }
 function renderNav() {
@@ -1060,14 +1640,36 @@ function filaTarea(t) {
   </div>`;
 }
 
+function bloqueResumenIA() {
+  if (!resumenIA) return '';
+  const lista = arr => arr.length ? `<ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="ayuda">Nada para señalar.</p>';
+  return `
+  <div class="card resumen-ia">
+    <div class="fila entre"><strong>Resumen del día (IA)</strong><button class="chico" type="button" data-accion="cerrarResumen">Cerrar</button></div>
+    <p>${esc(resumenIA.resumen)}</p>
+    <strong>Conviene priorizar</strong>
+    ${lista(resumenIA.prioridades)}
+    <strong>Días con demasiadas tareas o eventos</strong>
+    ${lista(resumenIA.diasSobrecargados)}
+    <div class="ayuda">Es solo una sugerencia: no cambió nada.</div>
+  </div>`;
+}
+
 function vistaTareas() {
   const chips = FILTROS.map(([k, l]) => `<button type="button" class="chip ${filtro === k ? 'activo' : ''}" data-accion="filtro" data-id="${k}">${l} (${filtrarTareas(k).length})</button>`).join('');
   const lista = filtrarTareas(filtro).map(filaTarea).join('') || '<div class="vacio">No hay tareas en esta vista.</div>';
+  const botonResumen = (filtro === 'hoy' || filtro === 'proximas')
+    ? '<button type="button" data-accion="iaResumen">Resumen del día (IA)</button>'
+    : '';
   return `
   <div class="fila entre" style="margin-bottom:10px">
     <div class="chips">${chips}</div>
-    <button class="primario" type="button" data-accion="nuevaTarea">+ Nueva tarea</button>
+    <div class="fila">
+      ${botonResumen}
+      <button class="primario" type="button" data-accion="nuevaTarea">+ Nueva tarea</button>
+    </div>
   </div>
+  ${(filtro === 'hoy' || filtro === 'proximas') ? bloqueResumenIA() : ''}
   <div class="card lista">${lista}</div>`;
 }
 
@@ -1087,7 +1689,7 @@ function vistaProyectos() {
     </div>`;
   }).join('');
   return `
-  <div class="fila entre" style="justify-content:flex-end;margin-bottom:10px">
+  <div class="fila" style="justify-content:flex-end;margin-bottom:10px">
     <button class="primario" type="button" data-accion="nuevoProyecto">+ Nuevo proyecto</button>
   </div>
   <div class="grid-proy">${tarjetas || '<div class="vacio">Todavía no hay proyectos.</div>'}</div>`;
@@ -1100,7 +1702,10 @@ function vistaPostits() {
       <textarea id="textoPostit" placeholder="Escribí una nota rápida…"></textarea>
       <div class="fila entre" style="margin-top:8px">
         <div class="colores">${colorRadios('amarillo', 'colorNuevo')}</div>
-        <button class="primario" type="submit">Agregar post-it</button>
+        <div class="fila">
+          <button type="button" data-accion="iaPostits">Ordenar con IA</button>
+          <button class="primario" type="submit">Agregar post-it</button>
+        </div>
       </div>
     </form>
   </div>
@@ -1151,6 +1756,20 @@ function vistaAjustes() {
     <p class="ayuda">Última sincronización: ${ajustes.ultimaSync ? fechaHoraTxt(ajustes.ultimaSync) : 'nunca'}</p>
   </div>
   <div class="card">
+    <h3>Inteligencia artificial (Gemini, opcional)</h3>
+    <label for="iaKey">Gemini API Key (opcional)</label>
+    <input id="iaKey" type="password" autocomplete="off" placeholder="Pegá tu clave de Google AI Studio" value="${esc(ia.apiKey)}">
+    <label for="iaModelo">Modelo</label>
+    <input id="iaModelo" list="modelosIA" autocomplete="off" value="${esc(ia.modelo)}">
+    <datalist id="modelosIA">${MODELOS_SUGERIDOS.map(m => `<option value="${m}"></option>`).join('')}</datalist>
+    <p class="ayuda">Podés elegir uno de la lista o escribir otro ID de modelo. La clave se guarda solo en este navegador: no se sincroniza ni se exporta.</p>
+    <div class="fila">
+      <button type="button" class="primario" data-accion="guardarIA">Guardar</button>
+      <button type="button" data-accion="probarIA">Probar conexión</button>
+    </div>
+    <p id="resultadoIA" class="ayuda"></p>
+  </div>
+  <div class="card">
     <h3>Respaldo manual</h3>
     <div class="fila">
       <button type="button" data-accion="exportar">Exportar JSON</button>
@@ -1171,6 +1790,7 @@ function guardarClientId() {
   if (v !== ajustes.clientId) {
     ajustes.clientId = v;
     ajustes.conectado = false;
+    ajustes.token = null;
     accessToken = null;
     tokenVence = 0;
     tokenClient = null;
@@ -1178,6 +1798,30 @@ function guardarClientId() {
   }
   toast(v ? 'Client ID guardado' : 'Client ID borrado');
   renderTodo();
+}
+
+function leerConfigIAForm() {
+  const k = ($('#iaKey') ? $('#iaKey').value : ia.apiKey).trim();
+  const m = (($('#iaModelo') ? $('#iaModelo').value : ia.modelo) || '').trim() || MODELO_DEFECTO;
+  return { apiKey: k, modelo: m };
+}
+function guardarConfigIAAccion() {
+  ia = leerConfigIAForm();
+  guardarConfigIA();
+  toast('Configuración de IA guardada');
+  renderVista();
+}
+async function probarIA() {
+  ia = leerConfigIAForm();
+  guardarConfigIA();
+  const out = $('#resultadoIA');
+  out.textContent = 'Probando conexión…';
+  try {
+    await llamarGemini('Respondé únicamente con el JSON {"ok": true}.', ESQUEMA_OK);
+    out.textContent = `Listo: la clave responde bien con el modelo «${ia.modelo}».`;
+  } catch (e) {
+    out.textContent = e.message;
+  }
 }
 
 function exportar() {
@@ -1225,11 +1869,18 @@ const ACCIONES = {
   vincularTarea: el => vincularTarea(el.dataset.proy),
   desvincularTarea: el => desvincularTarea(el.dataset.id, el.dataset.proy),
   nuevaTareaProy: el => nuevaTareaProy(el.dataset.id),
+  iaPasos: el => iaPasos(el.dataset.id),
+  volverProyecto: el => abrirProyecto(el.dataset.id),
   fijarPostit: el => fijarPostit(el.dataset.id),
   editarPostit: el => abrirPostit(el.dataset.id),
   colorPostit: el => colorPostit(el.dataset.id, el.dataset.color),
   postitATarea: el => postitATarea(el.dataset.id),
   borrarPostit: el => { if (confirm('¿Borrar este post-it?')) borrarPostit(el.dataset.id); },
+  iaPostits: () => iaPostits(),
+  iaCaptura: () => iaCaptura(),
+  parserLocal: () => { if (modalActual) cerrarModal(); onCaptura(); },
+  iaResumen: () => iaResumen(),
+  cerrarResumen: () => { resumenIA = null; renderVista(); },
   cerrarModal: () => cerrarModal(),
   cerrarPrevia: () => { $('#previa').innerHTML = ''; },
   guardarClientId: () => guardarClientId(),
@@ -1237,6 +1888,8 @@ const ACCIONES = {
   renovar: () => pedirSesion(''),
   desconectar: () => desconectar(),
   sincronizar: () => sincronizar({ manual: true }),
+  guardarIA: () => guardarConfigIAAccion(),
+  probarIA: () => probarIA(),
   exportar: () => exportar(),
   importar: () => $('#archivoImport').click()
 };
@@ -1261,6 +1914,17 @@ document.addEventListener('submit', e => {
     if (texto) crearPostit(texto, new FormData(f).get('colorNuevo'));
   }
   else if (f.id === 'fPostit') { e.preventDefault(); guardarPostitForm(f); }
+  else if (f.id === 'fIA') { e.preventDefault(); guardarSugerenciasIA(f); }
+  else if (f.id === 'fIAPasos') { e.preventDefault(); guardarPasosIA(f, modalActual ? modalActual.id : null); }
+  else if (f.id === 'fIAPostits') { e.preventDefault(); aplicarPostitsIA(f); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'inputCaptura' && e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    onCaptura();
+  }
+  if (e.key === 'Escape' && modalActual) cerrarModal();
 });
 
 document.addEventListener('change', e => {
@@ -1282,17 +1946,32 @@ document.addEventListener('input', e => {
   }
 });
 
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && modalActual) cerrarModal(); });
-window.addEventListener('online', () => { renderEstado(); programarSync(1000); });
+/* Al volver a la app, renueva si hace falta y sincroniza lo pendiente. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (ajustes.conectado && (!tokenValido() || tokenVence - Date.now() < RENOVAR_ANTES_MS)) renovarSilencioso();
+  programarSync(500);
+});
+window.addEventListener('online', () => { renderEstado(); renovarSilencioso(); programarSync(1000); });
 window.addEventListener('offline', () => renderEstado());
 
 /* ===================== Inicio ===================== */
 datos = cargarDatos();
 ajustes = cargarAjustes();
-renderTodo();
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+ia = cargarConfigIA();
+if (ajustes.token && ajustes.token.vence > Date.now()) {
+  accessToken = ajustes.token.valor;
+  tokenVence = ajustes.token.vence;
+  programarRenovacion();
+} else {
+  ajustes.token = null;
 }
+renderTodo();
+window.addEventListener('load', () => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (ajustes.conectado && !tokenValido()) renovarSilencioso();
+  else programarSync(3000);
+});
 })();
 </script>
 </body>
